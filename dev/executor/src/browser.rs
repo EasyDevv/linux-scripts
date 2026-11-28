@@ -26,6 +26,8 @@ const CHROME_BIN: &str = "/usr/bin/google-chrome-stable";
 const KWIN_PLUGIN: &str = "executor-browser-placement";
 const UNIT_PREFIX: &str = "executor-browser-";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
+/// Opening a locked wallet waits for the user's password at login.
+const WALLET_OPEN_TIMEOUT: Duration = Duration::from_secs(600);
 const IDLE_TICK: Duration = Duration::from_secs(30);
 const WAIT_GRAPHICAL_TICK: Duration = Duration::from_secs(2);
 
@@ -566,16 +568,26 @@ pub async fn start_unit(w: &DesiredWindow) -> Result<(), String> {
 }
 
 /// Same as the old chrome.service ExecStartPre: open the KDE wallet so Chrome's
-/// password store does not prompt or fall back to basic storage.
-async fn open_wallet() {
-    let _ = run(
-        "/bin/sh",
-        &[
+/// password store does not prompt or fall back to basic storage. A locked wallet blocks
+/// this call on the password dialog, so it gets a long timeout of its own, and the caller
+/// must not launch Chrome until it reports the wallet open (handle >= 0).
+async fn open_wallet() -> bool {
+    let child = Command::new("/bin/sh")
+        .args([
             "-c",
-            "wallet=$(/usr/bin/qdbus6 org.kde.kwalletd6 /modules/kwalletd6 org.kde.KWallet.localWallet) && exec /usr/bin/qdbus6 org.kde.kwalletd6 /modules/kwalletd6 org.kde.KWallet.open \"$wallet\" 0 executor-browser >/dev/null",
-        ],
-    )
-    .await;
+            "wallet=$(/usr/bin/qdbus6 org.kde.kwalletd6 /modules/kwalletd6 org.kde.KWallet.localWallet) && exec /usr/bin/qdbus6 org.kde.kwalletd6 /modules/kwalletd6 org.kde.KWallet.open \"$wallet\" 0 executor-browser",
+        ])
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    let Ok(Ok(out)) = tokio::time::timeout(WALLET_OPEN_TIMEOUT, child).await else {
+        return false;
+    };
+    out.status.success()
+        && String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse::<i32>()
+            .is_ok_and(|handle| handle >= 0)
 }
 
 async fn kscreen_outputs() -> BTreeMap<u32, String> {
@@ -727,6 +739,7 @@ struct Synced {
 pub struct BrowserReconciler {
     graphical: bool,
     wallet_opened: bool,
+    wallet_waiting: bool,
     kwin_source: Option<String>,
     /// Spec hash this process last launched or adopted per port. A unit that is gone while
     /// its hash still matches was stopped on purpose (`browser close`, `executor browser
@@ -776,8 +789,16 @@ impl BrowserReconciler {
             }
         }
         if !self.wallet_opened {
-            open_wallet().await;
+            // Chrome must not start before the wallet is unlocked; retry on the fast tick.
+            if !open_wallet().await {
+                if !self.wallet_waiting {
+                    log("KDE wallet not open yet; holding browser launch");
+                    self.wallet_waiting = true;
+                }
+                return false;
+            }
             self.wallet_opened = true;
+            self.wallet_waiting = false;
         }
 
         for w in &windows {
