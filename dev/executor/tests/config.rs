@@ -69,8 +69,10 @@ async fn metadata_as_env() {
     write_json(r#"{"foo":{"dir":"/tmp/foo","cmd":"echo foo","browser":false,"browser-cdp":"9222","CUSTOM_ENV":"value"}}"#);
     let config = read_config(true).await.unwrap().unwrap();
     let instance = config.get_instance("foo").unwrap();
-    assert_eq!(instance.env.get("browser").map(String::as_str), Some("false"));
-    assert_eq!(instance.env.get("browser-cdp").map(String::as_str), Some("9222"));
+    // Browser keys configure the CDP window, not the dev server.
+    assert_eq!(instance.env.get("browser"), None);
+    assert_eq!(instance.env.get("browser-cdp"), None);
+    assert_eq!(instance.browser, executor::browser::BrowserTarget::Off);
     assert_eq!(instance.env.get("CUSTOM_ENV").map(String::as_str), Some("value"));
 }
 

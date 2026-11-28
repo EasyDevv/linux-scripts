@@ -100,7 +100,7 @@ export function isDefaultProfilePort(port: number): boolean {
 
 /**
  * The default port and any port that already owns a global profile
- * (`~/.cache/browser/profiles/<port>`, e.g. chrome.service's 9201) use it;
+ * (`~/.cache/browser/profiles/<port>`, e.g. executor's 9201/9202) use it;
  * other ports stay project-local.
  */
 export function resolveDefaultProfileDir(

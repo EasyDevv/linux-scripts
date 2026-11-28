@@ -1,3 +1,4 @@
+use crate::browser::{parse_settings, parse_target, BrowserSettings, BrowserTarget, RESERVED_KEY as BROWSER_KEY};
 use crate::cli::{fail, CliError};
 use crate::paths::{
     config_dir, config_file, control_file, expand_home, state_dir, CONTROL_KEY,
@@ -24,6 +25,7 @@ pub struct NormalizedInstance {
     pub cmd: String,
     pub enabled: bool,
     pub env: BTreeMap<String, String>,
+    pub browser: BrowserTarget,
 }
 
 #[derive(Clone, Debug)]
@@ -31,6 +33,7 @@ pub struct NormalizedConfig {
     pub instances: BTreeMap<String, NormalizedInstance>,
     pub disabled: BTreeSet<String>,
     pub restart_tokens: BTreeMap<String, String>,
+    pub browser: BrowserSettings,
 }
 
 impl NormalizedConfig {
@@ -372,7 +375,10 @@ fn normalize_instance(name: &str, value: &Value) -> Result<NormalizedInstance, C
     let mut env = BTreeMap::new();
     if let Some(obj) = value.as_object() {
         for (key, raw_value) in obj {
-            if matches!(key.as_str(), "dir" | "DIR" | "cmd" | "CMD" | "enabled") {
+            if matches!(
+                key.as_str(),
+                "dir" | "DIR" | "cmd" | "CMD" | "enabled" | "browser" | "browser-cdp"
+            ) {
                 continue;
             }
             env.insert(
@@ -390,6 +396,7 @@ fn normalize_instance(name: &str, value: &Value) -> Result<NormalizedInstance, C
         cmd: cmd.into(),
         enabled,
         env,
+        browser: parse_target(name, value.as_object().unwrap())?,
     })
 }
 
@@ -425,7 +432,8 @@ fn normalize_config(raw: Value, runtime_control: Value) -> Result<NormalizedConf
     }
     let obj = raw.as_object().ok_or_else(|| fail("Invalid config file"))?;
     for (name, value) in obj {
-        if name == CONTROL_KEY {
+        // `$control`, `$browser` and any later `$` key are settings, not instances.
+        if name.starts_with('$') {
             continue;
         }
         if !value.is_object() {
@@ -452,6 +460,7 @@ fn normalize_config(raw: Value, runtime_control: Value) -> Result<NormalizedConf
         instances,
         disabled,
         restart_tokens,
+        browser: parse_settings(raw.get(BROWSER_KEY))?,
     })
 }
 

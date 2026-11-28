@@ -20,11 +20,11 @@ import { printHelp } from "./ui.ts";
 /**
  * Throwaway fetch browsers. `findAvailablePort` scans this base plus the next
  * 99 ports (`browser-state` PORT_SCAN_LIMIT). That window never includes
- * chrome.service (9201) or the global profile (9222).
+ * executor's browser windows (9201, 9202) or the global profile (9222).
  */
 export const FETCH_PORT_BASE = 9300;
 export const FETCH_PORT_SPAN = 100;
-export const RESERVED_PORTS = [9201, 9222] as const;
+export const RESERVED_PORTS = [9201, 9202, 9222] as const;
 
 const DUMPS = ["text", "markdown", "html", "links", "assets", "original"] as const;
 const WAIT_UNTILS = ["load", "domcontentloaded", "networkidle0"] as const;

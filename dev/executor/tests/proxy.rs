@@ -27,12 +27,14 @@ fn config_for(port: u16, name: &str) -> NormalizedConfig {
             cmd: format!("server --port {port}"),
             enabled: true,
             env: BTreeMap::new(),
+            browser: Default::default(),
         },
     );
     NormalizedConfig {
         instances,
         disabled: BTreeSet::new(),
         restart_tokens: BTreeMap::new(),
+        browser: Default::default(),
     }
 }
 

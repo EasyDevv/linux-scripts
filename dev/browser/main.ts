@@ -59,7 +59,7 @@ Keys
   q esc     quit
 
 Notes
-  Service-owned rows (9201) stop their systemd unit. Without a TTY it prints
+  Service-owned rows (executor's 9201/9202) stop their systemd unit. Without a TTY it prints
   the plain list.`,
 	tabs: `browser tabs — page tabs of one Chromium
 
@@ -212,7 +212,7 @@ Usage
 
 Notes
   Store: ~/.local/share/browser/sessions/<name>/cookies.json (0600)
-  Global profiles name their session after the port (9222, 9201).`;
+  Global profiles name their session after the port (9222, 9201, 9202).`;
 
 async function cmdSession(argv: string[]): Promise<void> {
 	const [sub, ...rest] = argv;

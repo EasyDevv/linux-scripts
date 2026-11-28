@@ -1,3 +1,4 @@
+use crate::browser::BrowserHandle;
 use crate::cli::CliError;
 use crate::config::{ensure_config_file, read_config, source_fingerprint, NormalizedConfig, NormalizedInstance};
 use crate::paths::{config_dir, config_name, runtime_state_file, SAFETY_POLL_INTERVAL_MS, CONFIG_WATCH_DEBOUNCE_MS};
@@ -156,6 +157,8 @@ pub async fn run_supervisor(proxy_port: u16) -> Result<(), CliError> {
         let _ = watcher.watch(&config_dir(), RecursiveMode::NonRecursive);
     }
 
+    let browser = BrowserHandle::spawn();
+
     let mut sighup = signal(SignalKind::hangup()).map_err(|e| CliError::new(e.to_string()))?;
     let mut sigterm = signal(SignalKind::terminate()).map_err(|e| CliError::new(e.to_string()))?;
     let mut sigint = signal(SignalKind::interrupt()).map_err(|e| CliError::new(e.to_string()))?;
@@ -177,6 +180,7 @@ pub async fn run_supervisor(proxy_port: u16) -> Result<(), CliError> {
                         Ok(Some(config)) => {
                             last_config = Some(config.clone());
                             proxy.update(&config);
+                            browser.update(&config);
                             let plan = {
                                 let guard = managed.lock().unwrap();
                                 build_reconcile_plan(&guard, &config)
@@ -238,7 +242,10 @@ pub async fn run_supervisor(proxy_port: u16) -> Result<(), CliError> {
         }
 
         tokio::select! {
-            _ = sighup.recv() => { *dirty.lock().unwrap() = true; }
+            _ = sighup.recv() => {
+                *dirty.lock().unwrap() = true;
+                browser.poke();
+            }
             _ = sigterm.recv() => { *stopping.lock().unwrap() = true; }
             _ = sigint.recv() => { *stopping.lock().unwrap() = true; }
             _ = rx.recv() => {

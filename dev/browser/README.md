@@ -14,7 +14,7 @@ Chromium으로 페이지를 읽고, 렌더·측정·캡처하고, 사람이 로�
 ## 세션과 프로필
 
 - 세션: `~/.local/share/browser/sessions/<name>/cookies.json` (dir 0700, file 0600). `fetch --session`과 `open --session`이 이 파일을 쓴다.
-- 전역 프로필: `~/.cache/browser/profiles/<port>` (9222, chrome.service의 9201). 지워도 되는 캐시다.
+- 전역 프로필: `~/.cache/browser/profiles/<port>` (9222, executor 브라우저 창의 9201·9202). 지워도 되는 캐시다.
   - `open`: 프로필 폴더가 새로 생길 때만 같은 이름의 세션 쿠키를 넣는다. `profiles.json`의 unpacked 확장을 항상 `--load-extension`으로 붙인다.
   - `close`, `login`: 쿠키를 세션으로 내보낸다.
 - 프로젝트 프로필: 그 외 포트는 `./.user-data/chrome-{package name}` (세션 자동 연결 없음, `--session`으로 명시).
@@ -71,7 +71,7 @@ browser open-extension "<name>" --port 39225 --page popup.html
 - **기본(`--background`)**: 창은 화면 안에 있되 **다른 모든 창 아래**(`keepBelow`)에 깔리고, 작업표시줄·Alt-Tab·페이저에서 숨는다(`skipTaskbar`, `skipSwitcher`, `skipPager`). 다른 창이 덮지 않는 영역에서만 보인다.
 - **포커스**: 클릭하면 Chromium이 창 활성화를 요청하고 KWin이 포커스를 넘긴다. 어떤 클라이언트(`wv.ts`, `web-automation`, Playwright)가 보내도 같다. 가드가 직전에 쓰던 창으로 포커스를 돌려주므로 타이핑 중인 창이 바뀌지 않는다. 클릭 자체는 페이지에 전달된다.
 - **왜 최소화가 아닌가**: KWin은 최소화된 창에 프레임을 보내지 않는다. 이미 그려진 화면을 찍는 것은 되지만 새 프레임이 필요한 작업(이동 후 캡처, 해상도·미디어 에뮬레이션 변경)은 멈춘다(`navigate` 후 `captureScreenshot` 0/4). 가려진 창과 아래에 깔린 창은 프레임을 계속 받아 정상이다.
-- **모드**: `--minimize`(최소화, 클릭해도 유지; 캡처가 멈출 수 있음), `--normal`(보이는 창, 가드 없음).
+- **모드**: `--minimize`(최소화, 클릭해도 유지; 캡처가 멈출 수 있음), `--normal`(보이는 창, 가드 없음, 배율 잠금 없이 세션 디스플레이를 따름. Wayland가 있으면 그 배율을 받는 Wayland 창).
 - **보기/해제**: `browser show --port <N>`(가드 해제 + 일반 창으로 되돌려 앞으로), `browser close`, `browser open --normal`.
 - 가드는 포트별 KWin 스크립트(`browser-guard-cdp-<port>`)이고 KWin 세션에만 산다. 재부팅하거나 KWin이 재시작되면 사라지고, 다음 `open`이 다시 올린다.
 - KWin이 없으면(KDE Wayland가 아님) 최소화로 폴백한다.

@@ -48,7 +48,7 @@ Options
 Notes
   Global profiles (9222) save their session first; --clean profiles are deleted.
   An active browser open --record is stopped first; its frames are kept.
-  9201 belongs to chrome.service: stop it with systemctl, not here.`;
+  9201/9202 belong to executor (executor-browser-<port>.service): use executor browser stop, not here.`;
 
 function die(msg: string): never {
 	console.error(`✗ ${msg}`);

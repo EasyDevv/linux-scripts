@@ -15,7 +15,7 @@ export type BrowserRow = {
 	/** profile label */
 	kind: string;
 	userDataDir: string | null;
-	/** systemd unit that owns it (chrome.service); closing stops the unit */
+	/** systemd unit that owns it (executor-browser-<port>.service); closing stops the unit */
 	unit: string | null;
 	note: string | null;
 	tabs: Array<Pick<Tab, "title" | "url">>;

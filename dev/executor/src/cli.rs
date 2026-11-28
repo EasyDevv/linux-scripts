@@ -49,7 +49,8 @@ pub fn usage() -> String {
   executor start <name>
   executor stop <name>
   executor reload <name>
-  executor service <start|stop|restart|reload|status>"
+  executor service <start|stop|restart|reload|status>
+  executor browser <list|start|stop|restart|log> [journalctl args...]"
         .to_string()
 }
 
@@ -205,6 +206,7 @@ pub async fn run_command(command: Option<&str>, args: Vec<String>) -> Result<(),
         Some("stop") => command_stop(args.first().map(String::as_str), &pm).await,
         Some("reload") => command_reload(args.first().map(String::as_str), &pm).await,
         Some("service") => command_service(args.first().map(String::as_str)).await,
+        Some("browser") => command_browser(&args).await,
         _ => {
             println!("{}", usage());
             Err(CliError {
@@ -454,4 +456,75 @@ async fn command_service(action: Option<&str>) -> Result<(), CliError> {
         message: String::new(),
         exit_code: code,
     })
+}
+
+async fn command_browser(args: &[String]) -> Result<(), CliError> {
+    use crate::browser::{plan_windows, stop_unit, unit_name, unit_ports, unit_state, BrowserReconciler};
+    let config = current_config(true).await?;
+    let action = args.first().map(String::as_str).unwrap_or("list");
+    match action {
+        "list" => {
+            let windows = plan_windows(&config);
+            if windows.is_empty() {
+                println!("(no $browser windows in {})", config_file().display());
+            }
+            for w in windows {
+                let state = match unit_state(w.port).await {
+                    Some(s) if s.active => format!("running pid {}", s.main_pid),
+                    Some(_) => "inactive".into(),
+                    None => "stopped".into(),
+                };
+                let screen = w.screen.map(|s| s.to_string()).unwrap_or_else(|| "-".into());
+                println!(
+                    "{}\t{}\tscreen {screen}\tmaximize {}\t{state}",
+                    w.port,
+                    unit_name(w.port),
+                    w.maximize
+                );
+                for url in &w.urls {
+                    println!("  {url}");
+                }
+            }
+            Ok(())
+        }
+        "start" | "restart" => {
+            if action == "restart" {
+                for port in unit_ports().await {
+                    stop_unit(port).await;
+                }
+            }
+            if !BrowserReconciler::new().tick(&config).await {
+                return Err(fail("graphical session is not active; the executor service starts the browsers once it is"));
+            }
+            Ok(())
+        }
+        "stop" => {
+            for port in unit_ports().await {
+                stop_unit(port).await;
+                println!("stopped {}", unit_name(port));
+            }
+            Ok(())
+        }
+        "log" | "logs" => {
+            let mut command: Vec<String> = vec![
+                "/usr/bin/journalctl".into(),
+                "--user".into(),
+                "-u".into(),
+                "executor-browser-*".into(),
+            ];
+            command.extend(args.iter().skip(1).cloned());
+            let code = run_inherit(&command);
+            Err(CliError {
+                message: String::new(),
+                exit_code: code,
+            })
+        }
+        _ => {
+            println!("{}", usage());
+            Err(CliError {
+                message: String::new(),
+                exit_code: 1,
+            })
+        }
+    }
 }

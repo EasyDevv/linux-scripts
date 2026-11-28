@@ -132,7 +132,7 @@ Options
   --background             the default: below all your windows, hidden from the taskbar and
                            alt-tab; CDP and screenshots work, a click never takes your focus
   --minimize               minimized instead (KWin sends it no frames, so navigate-then-capture can hang)
-  --normal                 a normal visible window (for a human to look at or sign in)
+  --normal                 a normal visible window; follows the session display scale
   --flash                  with --minimize: flash the taskbar entry for 5s (off by default)
   --headless               no window
   --locale <bcp47>         UI and Accept-Language (default: ${DEFAULT_LOCALE})
@@ -878,6 +878,25 @@ export async function main(argv: string[]): Promise<void> {
 	}
 }
 
+function chromeLaunchArgs(
+	options: { url: string; headless: boolean; minimize: boolean; park: boolean },
+	port: number,
+	userDataDir: string,
+	extraArgs: string[],
+	wayland: boolean,
+): string[] {
+	return buildChromeLaunchArgs({
+		port,
+		userDataDir,
+		url: options.url,
+		headless: options.headless,
+		startMinimized: options.minimize && !options.park,
+		extraArgs,
+		followDisplay: !options.headless && !options.minimize && !options.park,
+		wayland,
+	});
+}
+
 async function openOnce(argv: string[]): Promise<void> {
 	const options = parseArgs(argv);
 	const plan = await buildOpenPlan(options.port, (port) => ownsBrowserOn(port, options));
@@ -892,6 +911,9 @@ async function openOnce(argv: string[]): Promise<void> {
 			? await displayLaunchEnv()
 			: undefined;
 	if (displayEnv && !displayEnv.display) die(NO_DISPLAY_MESSAGE);
+	const wayland = Boolean(
+		process.env.WAYLAND_DISPLAY || displayEnv?.env.WAYLAND_DISPLAY,
+	);
 
 	let userDataDir: string;
 	let usesDefaultProfile = false;
@@ -978,14 +1000,7 @@ async function openOnce(argv: string[]): Promise<void> {
 				? undefined
 				: [
 						binary,
-						...buildChromeLaunchArgs({
-							port: plan.actualPort,
-							userDataDir,
-							url: options.url,
-							headless: options.headless,
-							startMinimized: options.minimize && !options.park,
-							extraArgs,
-						}),
+						...chromeLaunchArgs(options, plan.actualPort, userDataDir, extraArgs, wayland),
 					].join(" ");
 
 		renderOutput(
@@ -1070,14 +1085,13 @@ async function openOnce(argv: string[]): Promise<void> {
 			];
 			extraArgs.push(...extensionArgs(options));
 
-			const chromeArgs = buildChromeLaunchArgs({
-				port: actualPort,
+			const chromeArgs = chromeLaunchArgs(
+				options,
+				actualPort,
 				userDataDir,
-				url: options.url,
-				headless: options.headless,
-				startMinimized: options.minimize && !options.park,
 				extraArgs,
-			});
+				wayland,
+			);
 
 			const command = [binary!, ...chromeArgs];
 			const stderrLog = chromeStderrLogPath(actualPort);
