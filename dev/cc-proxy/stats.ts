@@ -8,6 +8,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Issue } from "./health.ts";
 
 export type Counter = { calls: number; errors: number; fallbacks: number; input: number; output: number; cacheRead: number };
 export type Bucket = {
@@ -29,6 +30,8 @@ export type Stats = {
 	sessions: Record<string, Bucket>;
 	/** 실패해서 쿨다운 중인 대상과 끝나는 시각, 마지막 실패. */
 	recentFailures: { at: number; target: string; status: number | string; message: string }[];
+	/** 대상별 지금 남은 문제(`health.ts`). 그 대상이 성공하면 지운다. */
+	health: Record<string, Issue>;
 };
 
 export const emptyBucket = (): Bucket => ({
@@ -50,11 +53,11 @@ export function statsPath(): string {
 export function load(): Stats {
 	try {
 		const parsed = JSON.parse(readFileSync(statsPath(), "utf8")) as Stats;
-		if (parsed.total && parsed.day && parsed.sessions) return { ...parsed, recentFailures: parsed.recentFailures ?? [] };
+		if (parsed.total && parsed.day && parsed.sessions) return { ...parsed, recentFailures: parsed.recentFailures ?? [], health: parsed.health ?? {} };
 	} catch {
 		// 처음이거나 깨졌다: 새로 센다.
 	}
-	return { total: emptyBucket(), day: { date: today(), bucket: emptyBucket() }, sessions: {}, recentFailures: [] };
+	return { total: emptyBucket(), day: { date: today(), bucket: emptyBucket() }, sessions: {}, recentFailures: [], health: {} };
 }
 
 export type Outcome = {

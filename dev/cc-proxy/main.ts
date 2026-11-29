@@ -37,6 +37,7 @@ switch (command) {
 				console.log(`  ${target}: ${counter.calls} calls · ${counter.errors} errors · ${counter.input}/${counter.output} tok`);
 			}
 			for (const cooling of stats.cooldowns) console.log(`  cooling ${cooling.target} until ${new Date(cooling.until).toLocaleTimeString()}`);
+			for (const issue of stats.health ?? []) console.log(`  ${issue.kind} ${issue.target}${issue.fix ? ` · run \`${issue.fix}\`` : ""}${issue.resetsAt ? ` · resets ${new Date(issue.resetsAt).toLocaleString()}` : ""}`);
 		} catch {
 			console.log("cc-proxy is not running (systemctl --user start cc-proxy)");
 			process.exitCode = 1;

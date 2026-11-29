@@ -10,7 +10,7 @@
  * `/_proxy/*`는 관리용: health, stats, config, enabled.
  */
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
 	aliasOf,
@@ -28,6 +28,8 @@ import {
 } from "./config.ts";
 import { catalogAllowsOff, commonText, sendEffort } from "./levels.ts";
 import { forForeign, forNative, rewriteJson, StreamRewriter, UsageTap } from "./normalize.ts";
+import { defaultAuthPath } from "../auth/client/central-auth.ts";
+import { noteFailure, sortIssues } from "./health.ts";
 import * as statsStore from "./stats.ts";
 import { credentialFor, loggedIn, PROVIDER_NAMES, PROVIDERS } from "./upstreams.ts";
 
@@ -49,8 +51,26 @@ const saver = setInterval(() => {
 }, 3000);
 saver.unref?.();
 
-/** 대상 → 쿨다운 끝 시각. */
-const cooldowns = new Map<string, number>();
+/** 자격 증명 파일이 바뀌었는지: 바뀌면 `signin`으로 쉬던 대상을 바로 다시 시도한다(`auth login` 직후). */
+function credentialStamp(): number {
+	try {
+		return statSync(defaultAuthPath()).mtimeMs;
+	} catch {
+		return 0;
+	}
+}
+
+/** 지금 이 대상을 건너뛰는가. */
+function paused(target: string, now = Date.now()): boolean {
+	const issue = stats.health[target];
+	if (!issue || issue.pausedUntil <= now) return false;
+	if (issue.kind === "signin" && issue.credentialStamp !== credentialStamp()) {
+		issue.pausedUntil = 0;
+		dirty = true;
+		return false;
+	}
+	return true;
+}
 
 function currentConfig(): Config {
 	const { config, error } = readConfig(PROVIDER_NAMES);
@@ -92,8 +112,6 @@ function keepFailed(target: string, payload: string) {
 
 type Attempt ={ response: Response; target: string } | { failed: string };
 
-const cools = (status: number | string) => typeof status === "string" || status === 401 || status === 403 || status === 429 || status >= 500;
-
 async function toForeign(
 	req: Request,
 	body: Record<string, unknown>,
@@ -106,13 +124,14 @@ async function toForeign(
 	const provider = PROVIDERS[split.provider]!;
 	const fail = (status: number | string, message: string): Attempt => {
 		statsStore.recordFailure(stats, target.model, status, message);
+		const issue = noteFailure(stats.health[target.model], target.model, status, message, config.cooldownSeconds);
+		stats.health[target.model] = issue;
+		if (issue.kind === "signin") issue.credentialStamp = credentialStamp();
 		dirty = true;
-		if (cools(status) && config.cooldownSeconds > 0) cooldowns.set(target.model, Date.now() + config.cooldownSeconds * 1000);
 		console.error(`${target.model} failed (${status}): ${message.slice(0, 200)}`);
 		return { failed: target.model };
 	};
-	const until = cooldowns.get(target.model);
-	if (until && until > Date.now()) return { failed: target.model };
+	if (paused(target.model)) return { failed: target.model };
 
 	let headers: Record<string, string>;
 	try {
@@ -161,6 +180,10 @@ async function toForeign(
 		return fail(upstream.status, await upstream.text().catch(() => ""));
 	}
 
+	if (stats.health[target.model]) {
+		delete stats.health[target.model];
+		dirty = true;
+	}
 	const outHeaders = { "x-ccproxy-target": target.model };
 	if (!body.stream || !upstream.body) {
 		const parsed = rewriteJson((await upstream.json()) as Record<string, unknown>, split.provider, requested);
@@ -268,7 +291,19 @@ function configView() {
 
 function cooldownView() {
 	const now = Date.now();
-	return [...cooldowns.entries()].filter(([, until]) => until > now).map(([target, until]) => ({ target, until }));
+	return Object.values(stats.health)
+		.filter((issue) => paused(issue.target, now))
+		.map((issue) => ({ target: issue.target, until: issue.pausedUntil, kind: issue.kind }));
+}
+
+/** 지금 설정의 체인에 든 대상의 문제만, 심각한 순. 체인에서 빠진 대상의 옛 문제는 보이지 않는다. */
+function healthView() {
+	const routed = new Set(Object.values(currentConfig().routes).flatMap((route) => route.chain.map((t) => t.model)));
+	const now = Date.now();
+	return sortIssues(Object.values(stats.health).filter((issue) => routed.has(issue.target))).map((issue) => ({
+		...issue,
+		paused: paused(issue.target, now),
+	}));
 }
 
 async function admin(req: Request, url: URL): Promise<Response> {
@@ -287,6 +322,7 @@ async function admin(req: Request, url: URL): Promise<Response> {
 				day: stats.day,
 				session: session ? (stats.sessions[session] ?? statsStore.emptyBucket()) : null,
 				cooldowns: cooldownView(),
+				health: healthView(),
 				recentFailures: stats.recentFailures,
 			});
 		}
@@ -311,7 +347,9 @@ async function admin(req: Request, url: URL): Promise<Response> {
 			return json(configView());
 		}
 		case "POST /_proxy/reset-cooldowns":
-			cooldowns.clear();
+			// 문제는 남기고(성공해야 지운다) 쉬는 것만 푼다: 다음 요청이 바로 다시 시도한다.
+			for (const issue of Object.values(stats.health)) issue.pausedUntil = 0;
+			dirty = true;
 			return json({ cooldowns: [] });
 	}
 	return json({ error: `no route ${route}` }, 404);

@@ -202,8 +202,20 @@ export async function processUsesUserDataDir(
 	const processCwd = await readProcessCwd(pid);
 	if (!processCwd) return null;
 	const profileDir = chromeUserDataDirFromArgs(args, processCwd);
-	if (!profileDir) return false;
-	return profileDir === resolve(userDataDir);
+	if (profileDir) return profileDir === resolve(userDataDir);
+	// A browser started without --user-data-dir (e.g. a desktop launcher)
+	// uses its built-in default profile; trust the profile's SingletonLock.
+	return (await singletonLockPid(userDataDir)) === pid;
+}
+
+async function singletonLockPid(userDataDir: string): Promise<number | null> {
+	try {
+		const target = await readlink(join(userDataDir, "SingletonLock"));
+		const pid = Number(target.match(/-(\d+)$/)?.[1]);
+		return Number.isInteger(pid) && pid > 0 ? pid : null;
+	} catch {
+		return null;
+	}
 }
 
 export function chromeDebugPortForProfile(
@@ -265,6 +277,14 @@ function sendSignal(pid: number, signal: "SIGTERM" | "SIGKILL"): boolean {
 
 	try {
 		process.kill(target, signal);
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException)?.code !== "ESRCH") throw error;
+	}
+	if (target === pid) return false;
+	// Not a group leader (e.g. started by a wrapper script): signal the pid itself.
+	try {
+		process.kill(pid, signal);
 		return true;
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException)?.code === "ESRCH") return false;
