@@ -1,0 +1,12 @@
+[Unit]
+Description=Turn the second monitor off when the cursor stays away (mon2sleep)
+PartOf=graphical-session.target
+After=graphical-session.target plasma-kwin_wayland.service
+
+[Service]
+ExecStart=%h/.local/bin/mon2sleep daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

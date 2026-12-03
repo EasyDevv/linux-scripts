@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "target": "HDMI-A-1",
+  "idle_minutes": 10,
+  "wake_zone": 0.2,
+  "wake_dwell_ms": 0,
+  "keep_fullscreen": true,
+  "respect_inhibit": false
+}
