@@ -1,7 +1,9 @@
+use crate::ManagedProcessState;
 use crate::config::{
-    ensure_config_file, read_config, write_config, write_restart_token, NormalizedConfig,
+    Autostart, BLOCKED_BY_POLICY, NormalizedConfig, apply_boot_policy, ensure_config_file,
+    read_config, write_config, write_restart_token,
 };
-use crate::journal::{show_recent_logs, SERVICE_NAME};
+use crate::journal::{SERVICE_NAME, show_recent_logs};
 use crate::paths::config_file;
 use crate::pm::{ProcessManager, ProcessManagerOptions};
 use crate::proxy::local_url;
@@ -9,7 +11,6 @@ use crate::readiness::{change_and_wait, read_runtime_state, stop_and_verify};
 use crate::runner::{print_command, run_inherit};
 use crate::supervisor::run_supervisor;
 use crate::vite::{is_vite_command, vite_ready_pattern};
-use crate::ManagedProcessState;
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
@@ -49,8 +50,11 @@ pub fn usage() -> String {
   executor start <name>
   executor stop <name>
   executor reload <name>
+  executor autostart <name> <auto|manual|block>
+  executor remove <name>
   executor service <start|stop|restart|reload|status>
-  executor browser <list|start|stop|restart|log> [journalctl args...]"
+  executor browser <list|start|stop|restart|log> [port] [journalctl args...]
+  executor browser autostart <port> <auto|manual|block>"
         .to_string()
 }
 
@@ -98,11 +102,7 @@ async fn get_port_for_display(
     pm.logged_port(name)
 }
 
-async fn print_port_suffix(
-    config: &NormalizedConfig,
-    name: &str,
-    pm: &ProcessManager,
-) {
+async fn print_port_suffix(config: &NormalizedConfig, name: &str, pm: &ProcessManager) {
     let port = get_port_for_display(config, name, pm).await;
     if !port.is_empty() {
         println!("▶ {}", local_url(name));
@@ -151,7 +151,10 @@ async fn runtime_status(
             return format_state(snapshot.state).to_string();
         }
     }
-    let cmd = config.get_instance(name).map(|i| i.cmd.clone()).unwrap_or_default();
+    let cmd = config
+        .get_instance(name)
+        .map(|i| i.cmd.clone())
+        .unwrap_or_default();
     if pm.is_active(name, &cmd).await.unwrap_or(false) {
         "active".into()
     } else {
@@ -175,11 +178,14 @@ pub async fn run_command(command: Option<&str>, args: Vec<String>) -> Result<(),
     match command {
         Some("run") => {
             ensure_config_file().await?;
+            // The marker lives under $XDG_RUNTIME_DIR, which is cleared at boot, so this
+            // applies the boot policy exactly once per boot.
+            let booted = apply_boot_policy().await?;
             let port = std::env::var("EXECUTOR_PROXY_PORT")
                 .ok()
                 .and_then(|value| value.parse().ok())
                 .unwrap_or(80);
-            run_supervisor(port).await
+            run_supervisor(port, booted).await
         }
         Some("list") => {
             let config = current_config(true).await?;
@@ -205,6 +211,14 @@ pub async fn run_command(command: Option<&str>, args: Vec<String>) -> Result<(),
         Some("start") => command_start(args.first().map(String::as_str), &pm).await,
         Some("stop") => command_stop(args.first().map(String::as_str), &pm).await,
         Some("reload") => command_reload(args.first().map(String::as_str), &pm).await,
+        Some("autostart") => {
+            command_autostart(
+                args.first().map(String::as_str),
+                args.get(1).map(String::as_str),
+            )
+            .await
+        }
+        Some("remove") => command_remove(args.first().map(String::as_str)).await,
         Some("service") => command_service(args.first().map(String::as_str)).await,
         Some("browser") => command_browser(&args).await,
         _ => {
@@ -295,11 +309,7 @@ async fn command_status(name_arg: Option<&str>, pm: &ProcessManager) -> Result<(
                 local_url(name)
             };
             let port_display = if port.is_empty() { "-" } else { &url };
-            println!(
-                "{} {}  {status}",
-                pad(name, 16),
-                pad(port_display, 38)
-            );
+            println!("{} {}  {status}", pad(name, 16), pad(port_display, 38));
         }
         return Ok(());
     }
@@ -307,9 +317,24 @@ async fn command_status(name_arg: Option<&str>, pm: &ProcessManager) -> Result<(
     let instance = config.get_instance(&name)?;
     let snapshot = runtime.as_ref().and_then(|r| r.instances.get(&name));
     print_port_suffix(&config, &name, pm).await;
-    println!("  dir: {}", if instance.dir.is_empty() { "-" } else { &instance.dir });
-    println!("  cmd: {}", if instance.cmd.is_empty() { "-" } else { &instance.cmd });
+    println!(
+        "  dir: {}",
+        if instance.dir.is_empty() {
+            "-"
+        } else {
+            &instance.dir
+        }
+    );
+    println!(
+        "  cmd: {}",
+        if instance.cmd.is_empty() {
+            "-"
+        } else {
+            &instance.cmd
+        }
+    );
     println!("  enabled: {}", config.is_enabled(&name));
+    println!("  autostart: {}", config.autostart(&name).as_str());
     let status = runtime_status(&config, &name, runtime.as_ref(), pm).await;
     println!("  runtime: {status}");
     if let Some(snapshot) = snapshot {
@@ -346,7 +371,10 @@ async fn command_status(name_arg: Option<&str>, pm: &ProcessManager) -> Result<(
     println!("  logs:");
     show_recent_logs(&name);
     println!("  ports:");
-    let addresses = pm.listening_addresses(&name, &instance.cmd).await.unwrap_or_default();
+    let addresses = pm
+        .listening_addresses(&name, &instance.cmd)
+        .await
+        .unwrap_or_default();
     if addresses.is_empty() {
         println!("    (none)");
     } else {
@@ -363,9 +391,49 @@ fn chrono_like(secs: i64) -> String {
     format!("{:?}", t)
 }
 
+fn parse_policy(value: Option<&str>) -> Result<Autostart, CliError> {
+    value
+        .and_then(Autostart::parse)
+        .ok_or_else(|| fail("autostart must be auto, manual or block"))
+}
+
+/// `block` refuses a start until the policy changes. `stop` is always allowed.
+fn refuse_if_blocked(config: &NormalizedConfig, name: &str) -> Result<(), CliError> {
+    if config.autostart(name) == Autostart::Block {
+        Err(fail(BLOCKED_BY_POLICY))
+    } else {
+        Ok(())
+    }
+}
+
+async fn command_autostart(name_arg: Option<&str>, policy: Option<&str>) -> Result<(), CliError> {
+    let policy = parse_policy(policy)?;
+    let config = current_config(true).await?;
+    let name = resolved_instance_name(&config, name_arg).await?;
+    write_config(|m| m.set_autostart(&name, policy)).await?;
+    println!("{name}: autostart {policy}", policy = policy.as_str());
+    Ok(())
+}
+
+/// Stops the instance if it runs, then drops it from `executor.json`. The name must be given:
+/// removal never guesses it from the working directory.
+async fn command_remove(name_arg: Option<&str>) -> Result<(), CliError> {
+    let Some(name) = name_arg.filter(|name| !name.is_empty()) else {
+        return Err(fail("usage: executor remove <name>"));
+    };
+    let config = current_config(true).await?;
+    config.get_instance(name)?;
+    write_config(|m| m.set_enabled(name, false)).await?;
+    stop_and_verify(name).await?;
+    write_config(|m| m.remove_instance(name)).await?;
+    println!("{name}: removed from {}", config_file().display());
+    Ok(())
+}
+
 async fn command_start(name_arg: Option<&str>, pm: &ProcessManager) -> Result<(), CliError> {
     let config = current_config(true).await?;
     let name = resolved_instance_name(&config, name_arg).await?;
+    refuse_if_blocked(&config, &name)?;
     write_config(|m| m.set_enabled(&name, true)).await?;
     let cfg2 = current_config(true).await?;
     let instance = cfg2.get_instance(&name)?;
@@ -383,7 +451,11 @@ async fn command_start(name_arg: Option<&str>, pm: &ProcessManager) -> Result<()
         "[executor] starting ",
         "start",
         ready.as_deref(),
-        if port.is_empty() { None } else { Some(port.as_str()) },
+        if port.is_empty() {
+            None
+        } else {
+            Some(port.as_str())
+        },
     )
     .await
 }
@@ -399,6 +471,7 @@ async fn command_stop(name_arg: Option<&str>, pm: &ProcessManager) -> Result<(),
 async fn command_reload(name_arg: Option<&str>, pm: &ProcessManager) -> Result<(), CliError> {
     let config = current_config(true).await?;
     let name = resolved_instance_name(&config, name_arg).await?;
+    refuse_if_blocked(&config, &name)?;
     let token = format!(
         "{}{}",
         std::time::SystemTime::now()
@@ -425,7 +498,11 @@ async fn command_reload(name_arg: Option<&str>, pm: &ProcessManager) -> Result<(
         "[executor] starting ",
         "reload",
         ready.as_deref(),
-        if port.is_empty() { None } else { Some(port.as_str()) },
+        if port.is_empty() {
+            None
+        } else {
+            Some(port.as_str())
+        },
     )
     .await
 }
@@ -458,11 +535,54 @@ async fn command_service(action: Option<&str>) -> Result<(), CliError> {
     })
 }
 
+fn parse_port_arg(value: &str) -> Result<u16, CliError> {
+    value
+        .parse::<u16>()
+        .ok()
+        .filter(|port| *port != 0)
+        .ok_or_else(|| fail("port must be a number"))
+}
+
+/// The window for `port`, or an error naming the configured ports.
+fn require_window(
+    config: &NormalizedConfig,
+    port: u16,
+) -> Result<crate::browser::DesiredWindow, CliError> {
+    use crate::browser::plan_windows;
+    plan_windows(config)
+        .into_iter()
+        .find(|w| w.port == port)
+        .ok_or_else(|| {
+            let ports: Vec<String> = config
+                .browser
+                .windows
+                .keys()
+                .map(|p| p.to_string())
+                .collect();
+            let known = if ports.is_empty() {
+                "none configured".into()
+            } else {
+                ports.join(", ")
+            };
+            fail(format!("unknown browser window: {port} ({known})"))
+        })
+}
+
 async fn command_browser(args: &[String]) -> Result<(), CliError> {
-    use crate::browser::{plan_windows, stop_unit, unit_name, unit_ports, unit_state, BrowserReconciler};
+    use crate::browser::{
+        BrowserReconciler, plan_windows, stop_unit, unit_name, unit_ports, unit_state,
+    };
     let config = current_config(true).await?;
     let action = args.first().map(String::as_str).unwrap_or("list");
     match action {
+        "autostart" => {
+            let port = parse_port_arg(args.get(1).map(String::as_str).unwrap_or(""))?;
+            require_window(&config, port)?;
+            let policy = parse_policy(args.get(2).map(String::as_str))?;
+            write_config(|m| m.set_window_autostart(port, policy)).await?;
+            println!("{port}: autostart {policy}", policy = policy.as_str());
+            Ok(())
+        }
         "list" => {
             let windows = plan_windows(&config);
             if windows.is_empty() {
@@ -474,7 +594,10 @@ async fn command_browser(args: &[String]) -> Result<(), CliError> {
                     Some(_) => "inactive".into(),
                     None => "stopped".into(),
                 };
-                let screen = w.screen.map(|s| s.to_string()).unwrap_or_else(|| "-".into());
+                let screen = w
+                    .screen
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| "-".into());
                 println!(
                     "{}\t{}\tscreen {screen}\tmaximize {}\t{state}",
                     w.port,
@@ -488,20 +611,55 @@ async fn command_browser(args: &[String]) -> Result<(), CliError> {
             Ok(())
         }
         "start" | "restart" => {
-            if action == "restart" {
-                for port in unit_ports().await {
-                    stop_unit(port).await;
+            let port = args
+                .get(1)
+                .map(String::as_str)
+                .map(parse_port_arg)
+                .transpose()?;
+            if let Some(port) = port {
+                let window = require_window(&config, port)?;
+                if window.autostart == Autostart::Block {
+                    return Err(fail(BLOCKED_BY_POLICY));
                 }
             }
-            if !BrowserReconciler::new().tick(&config).await {
-                return Err(fail("graphical session is not active; the executor service starts the browsers once it is"));
+            if action == "restart" {
+                for unit_port in unit_ports().await {
+                    if port.is_none_or(|p| p == unit_port) {
+                        stop_unit(unit_port).await;
+                    }
+                }
+            }
+            let mut reconciler = BrowserReconciler::new();
+            let ticked = match port {
+                Some(port) => reconciler.tick_port(&config, port).await,
+                None => reconciler.tick(&config).await,
+            };
+            if !ticked {
+                return Err(fail(
+                    "graphical session is not active; the executor service starts the browsers once it is",
+                ));
             }
             Ok(())
         }
         "stop" => {
-            for port in unit_ports().await {
-                stop_unit(port).await;
-                println!("stopped {}", unit_name(port));
+            let port = args
+                .get(1)
+                .map(String::as_str)
+                .map(parse_port_arg)
+                .transpose()?;
+            if let Some(port) = port {
+                require_window(&config, port)?;
+            }
+            let mut stopped = false;
+            for unit_port in unit_ports().await {
+                if port.is_none_or(|p| p == unit_port) {
+                    stop_unit(unit_port).await;
+                    println!("stopped {}", unit_name(unit_port));
+                    stopped = true;
+                }
+            }
+            if port.is_some() && !stopped {
+                println!("stopped {}", unit_name(port.unwrap()));
             }
             Ok(())
         }
@@ -512,7 +670,17 @@ async fn command_browser(args: &[String]) -> Result<(), CliError> {
                 "-u".into(),
                 "executor-browser-*".into(),
             ];
-            command.extend(args.iter().skip(1).cloned());
+            let mut rest = args.iter().skip(1).cloned();
+            // `log <port>` narrows the unit; a non-port first argument stays a journalctl flag.
+            if let Some(first) = rest.next() {
+                match first.parse::<u16>() {
+                    Ok(port) if port != 0 && config.browser.windows.contains_key(&port) => {
+                        command[4] = unit_name(port);
+                    }
+                    _ => command.push(first),
+                }
+            }
+            command.extend(rest);
             let code = run_inherit(&command);
             Err(CliError {
                 message: String::new(),

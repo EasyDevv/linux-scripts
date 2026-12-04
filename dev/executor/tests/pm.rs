@@ -29,6 +29,7 @@ fn instance(name: &str, cmd: &str, dir: &str) -> NormalizedInstance {
         dir: dir.into(),
         cmd: cmd.into(),
         enabled: true,
+        autostart: None,
         env: BTreeMap::new(),
         browser: Default::default(),
     }

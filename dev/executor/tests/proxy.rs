@@ -26,6 +26,7 @@ fn config_for(port: u16, name: &str) -> NormalizedConfig {
             dir: "/tmp".into(),
             cmd: format!("server --port {port}"),
             enabled: true,
+            autostart: None,
             env: BTreeMap::new(),
             browser: Default::default(),
         },

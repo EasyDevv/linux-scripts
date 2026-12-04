@@ -81,7 +81,7 @@ fn build_reconcile_plan(
     plan
 }
 
-pub async fn run_supervisor(proxy_port: u16) -> Result<(), CliError> {
+pub async fn run_supervisor(proxy_port: u16, booted: bool) -> Result<(), CliError> {
     ensure_config_file().await?;
     let env: std::collections::BTreeMap<_, _> = std::env::vars().collect();
     let started_at = now_ms();
@@ -158,6 +158,10 @@ pub async fn run_supervisor(proxy_port: u16) -> Result<(), CliError> {
     }
 
     let browser = BrowserHandle::spawn();
+    if booted {
+        // First pass only: `manual`/`block` windows stay down until asked for.
+        browser.set_boot();
+    }
 
     let mut sighup = signal(SignalKind::hangup()).map_err(|e| CliError::new(e.to_string()))?;
     let mut sigterm = signal(SignalKind::terminate()).map_err(|e| CliError::new(e.to_string()))?;

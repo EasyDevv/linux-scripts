@@ -12,7 +12,7 @@ pub mod supervisor;
 pub mod vite;
 
 pub use cli::{run_command, CliError};
-pub use config::{read_config, write_config, write_restart_token, ConfigMutator, NormalizedConfig, NormalizedInstance};
+pub use config::{apply_boot_policy, read_config, write_config, write_restart_token, Autostart, BootEdit, ConfigMutator, NormalizedConfig, NormalizedInstance, BLOCKED_BY_POLICY};
 pub use pm::{ManagedProcess, ManagedProcessSnapshot, ManagedProcessState, ProcessManager, ProcessManagerOptions};
 pub use proxy::{local_url, LocalProxy, LocalProxyOptions};
 pub use supervisor::run_supervisor;

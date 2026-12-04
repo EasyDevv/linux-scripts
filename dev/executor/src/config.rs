@@ -1,8 +1,9 @@
-use crate::browser::{parse_settings, parse_target, BrowserSettings, BrowserTarget, RESERVED_KEY as BROWSER_KEY};
-use crate::cli::{fail, CliError};
-use crate::paths::{
-    config_dir, config_file, control_file, expand_home, state_dir, CONTROL_KEY,
+use crate::browser::{
+    BrowserSettings, BrowserTarget, RESERVED_KEY as BROWSER_KEY, parse_settings, parse_target,
+    window_key,
 };
+use crate::cli::{CliError, fail};
+use crate::paths::{CONTROL_KEY, config_dir, config_file, control_file, expand_home, state_dir};
 use crate::runner::{extract_port, now_ms};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,12 +19,46 @@ const LOCK_TIMEOUT_MS: u64 = 2_000;
 const LOCK_STALE_MS: u64 = 30_000;
 const LOCK_RETRY_MS: u64 = 25;
 
+/// Boot policy for an instance or a `$browser` window. `Auto` starts it at boot,
+/// `Manual` leaves it stopped, `Block` leaves it stopped and refuses `start`/`reload`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Autostart {
+    #[default]
+    Auto,
+    Manual,
+    Block,
+}
+
+impl Autostart {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Manual => "manual",
+            Self::Block => "block",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "auto" => Some(Self::Auto),
+            "manual" => Some(Self::Manual),
+            "block" => Some(Self::Block),
+            _ => None,
+        }
+    }
+}
+
+/// Why `start`/`reload` refuses an instance whose boot policy is `block`.
+pub const BLOCKED_BY_POLICY: &str = "blocked by autostart policy";
+
 #[derive(Clone, Debug)]
 pub struct NormalizedInstance {
     pub name: String,
     pub dir: String,
     pub cmd: String,
     pub enabled: bool,
+    /// `None` when the key is absent: boot leaves `enabled` untouched.
+    pub autostart: Option<Autostart>,
     pub env: BTreeMap<String, String>,
     pub browser: BrowserTarget,
 }
@@ -49,6 +84,14 @@ impl NormalizedConfig {
 
     pub fn is_enabled(&self, name: &str) -> bool {
         !self.disabled.contains(name)
+    }
+
+    /// Effective boot policy. An absent key means `auto`.
+    pub fn autostart(&self, name: &str) -> Autostart {
+        self.instances
+            .get(name)
+            .and_then(|i| i.autostart)
+            .unwrap_or_default()
     }
 
     pub fn get_port(&self, name: &str) -> String {
@@ -91,6 +134,7 @@ pub struct ConfigMutator {
 }
 
 impl ConfigMutator {
+    /// Writes only `enabled`. Boot policy (`autostart`) is never touched here.
     pub fn set_enabled(&mut self, name: &str, enabled: bool) -> Result<(), CliError> {
         let instance = get_raw_instance(&mut self.raw, name)?;
         instance["enabled"] = Value::Bool(enabled);
@@ -122,6 +166,75 @@ impl ConfigMutator {
         if let Some(obj) = control.as_object_mut() {
             obj.remove("disabled");
         }
+        Ok(())
+    }
+
+    /// Writes only `$browser.windows.<port>.autostart`, creating the window entry if needed.
+    pub fn set_window_autostart(&mut self, port: u16, policy: Autostart) -> Result<(), CliError> {
+        let root = self
+            .raw
+            .as_object_mut()
+            .ok_or_else(|| fail("Invalid config file"))?;
+        let browser = root
+            .entry(BROWSER_KEY)
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !browser.is_object() {
+            return Err(fail(format!("{BROWSER_KEY} must be an object")));
+        }
+        let windows = browser
+            .as_object_mut()
+            .unwrap()
+            .entry("windows")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !windows.is_object() {
+            return Err(fail(format!("{BROWSER_KEY}.windows must be an object")));
+        }
+        // serde_json renders integer-like object keys as numbers. Normalize the existing
+        // keys to the string form `parse_settings` reads, so the write lands on them.
+        let windows_obj = windows.as_object_mut().unwrap();
+        let taken = std::mem::take(windows_obj);
+        let mut normalized = Map::new();
+        for (k, v) in taken {
+            normalized.insert(window_key(&k).map(|p| p.to_string()).unwrap_or(k), v);
+        }
+        *windows = Value::Object(normalized);
+        let key = port.to_string();
+        let window = windows
+            .as_object_mut()
+            .unwrap()
+            .entry(key)
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !window.is_object() {
+            return Err(fail(format!(
+                "{BROWSER_KEY}.windows.{port} must be an object"
+            )));
+        }
+        window["autostart"] = Value::String(policy.as_str().into());
+        Ok(())
+    }
+
+    /// Drops the instance from the config and its `$control` entries. The project folder stays.
+    pub fn remove_instance(&mut self, name: &str) -> Result<(), CliError> {
+        if name.starts_with('$') {
+            return Err(fail(format!("Reserved name: {name}")));
+        }
+        get_raw_instance(&mut self.raw, name)?;
+        self.raw.as_object_mut().unwrap().remove(name);
+        if let Some(control) = self.raw.get_mut(CONTROL_KEY).and_then(Value::as_object_mut) {
+            if let Some(disabled) = control.get_mut("disabled").and_then(Value::as_array_mut) {
+                disabled.retain(|item| item.as_str() != Some(name));
+            }
+            if let Some(restart) = control.get_mut("restart").and_then(Value::as_object_mut) {
+                restart.remove(name);
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes only `autostart`. The current `enabled` state is never touched here.
+    pub fn set_autostart(&mut self, name: &str, policy: Autostart) -> Result<(), CliError> {
+        let instance = get_raw_instance(&mut self.raw, name)?;
+        instance["autostart"] = Value::String(policy.as_str().into());
         Ok(())
     }
 }
@@ -286,8 +399,8 @@ fn atomic_write(path: &Path, content: &str) -> Result<(), CliError> {
 }
 
 fn parse_json_object(text: &str, path: &Path) -> Result<Value, CliError> {
-    let parsed: Value =
-        serde_json::from_str(text).map_err(|_| fail(format!("Invalid config file: {}", path.display())))?;
+    let parsed: Value = serde_json::from_str(text)
+        .map_err(|_| fail(format!("Invalid config file: {}", path.display())))?;
     if !parsed.is_object() {
         return Err(fail(format!(
             "Top-level config must be an object ({})",
@@ -369,7 +482,19 @@ fn normalize_instance(name: &str, value: &Value) -> Result<NormalizedInstance, C
         Some(_) => {
             return Err(fail(format!(
                 "enabled must be a boolean when present ({name})"
-            )))
+            )));
+        }
+    };
+    let autostart = match value.get("autostart") {
+        None => None,
+        Some(Value::String(text)) => Some(
+            Autostart::parse(text)
+                .ok_or_else(|| fail(format!("autostart must be auto, manual or block ({name})")))?,
+        ),
+        Some(_) => {
+            return Err(fail(format!(
+                "autostart must be auto, manual or block ({name})"
+            )));
         }
     };
     let mut env = BTreeMap::new();
@@ -377,7 +502,7 @@ fn normalize_instance(name: &str, value: &Value) -> Result<NormalizedInstance, C
         for (key, raw_value) in obj {
             if matches!(
                 key.as_str(),
-                "dir" | "DIR" | "cmd" | "CMD" | "enabled" | "browser" | "browser-cdp"
+                "dir" | "DIR" | "cmd" | "CMD" | "enabled" | "autostart" | "browser" | "browser-cdp"
             ) {
                 continue;
             }
@@ -395,6 +520,7 @@ fn normalize_instance(name: &str, value: &Value) -> Result<NormalizedInstance, C
         dir: expand_home(dir),
         cmd: cmd.into(),
         enabled,
+        autostart,
         env,
         browser: parse_target(name, value.as_object().unwrap())?,
     })
@@ -411,7 +537,10 @@ fn normalize_config(raw: Value, runtime_control: Value) -> Result<NormalizedConf
             control_file().display()
         )));
     }
-    let disabled_value = control.get("disabled").cloned().unwrap_or(Value::Array(vec![]));
+    let disabled_value = control
+        .get("disabled")
+        .cloned()
+        .unwrap_or(Value::Array(vec![]));
     if !disabled_value.is_array()
         || !disabled_value
             .as_array()
@@ -462,6 +591,57 @@ fn normalize_config(raw: Value, runtime_control: Value) -> Result<NormalizedConf
         restart_tokens,
         browser: parse_settings(raw.get(BROWSER_KEY))?,
     })
+}
+
+/// One boot-time edit of `executor.json`: `manual|block` instances are stopped, and
+/// instances with an explicit `auto` are started. An absent key leaves `enabled`
+/// untouched, so a config without any `autostart` key is never rewritten.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BootEdit {
+    pub name: String,
+    pub enabled: bool,
+}
+
+pub fn boot_edits(config: &NormalizedConfig) -> Vec<BootEdit> {
+    config
+        .instances
+        .iter()
+        .filter_map(|(name, instance)| {
+            let enabled = match instance.autostart? {
+                Autostart::Auto => true,
+                Autostart::Manual | Autostart::Block => false,
+            };
+            (instance.enabled != enabled).then(|| BootEdit {
+                name: name.clone(),
+                enabled,
+            })
+        })
+        .collect()
+}
+
+/// Applies `boot_edits` once per boot. `$XDG_RUNTIME_DIR` is cleared at boot, so a missing
+/// marker means this is the first `executor run` since then. Returns whether it applied.
+pub async fn apply_boot_policy() -> Result<bool, CliError> {
+    let marker = state_dir().join("boot-applied");
+    if marker.exists() {
+        return Ok(false);
+    }
+    let Some(config) = read_config(false).await? else {
+        return Ok(false);
+    };
+    let edits = boot_edits(&config);
+    if !edits.is_empty() {
+        write_config(|m| {
+            for edit in &edits {
+                m.set_enabled(&edit.name, edit.enabled)?;
+            }
+            Ok(())
+        })
+        .await?;
+    }
+    fs::create_dir_all(state_dir()).map_err(|e| fail(e.to_string()))?;
+    fs::write(&marker, b"").map_err(|e| fail(e.to_string()))?;
+    Ok(true)
 }
 
 fn json_to_string(value: &Value) -> String {

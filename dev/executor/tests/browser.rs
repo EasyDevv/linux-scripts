@@ -1,9 +1,9 @@
+use executor::NormalizedConfig;
 use executor::browser::{
-    launch_args, outputs_by_priority, placement_rules, placement_script, plan_windows, spec_hash,
-    tab_changes, url_host, BrowserTarget, DesiredWindow,
+    BrowserTarget, DesiredWindow, launch_args, outputs_by_priority, placement_rules,
+    placement_script, plan_windows, spec_hash, tab_changes, url_host,
 };
 use executor::config::read_config;
-use executor::NormalizedConfig;
 use std::fs;
 use tempfile::TempDir;
 
@@ -52,8 +52,14 @@ async fn reserved_keys_are_not_instances_and_browser_keys_are_not_env() {
     let blog = config.get_instance("blog").unwrap();
     assert_eq!(blog.browser, BrowserTarget::Cdp(9202));
     assert!(blog.env.is_empty());
-    assert_eq!(config.get_instance("hidden").unwrap().browser, BrowserTarget::Off);
-    assert_eq!(config.get_instance("jegap").unwrap().browser, BrowserTarget::Default);
+    assert_eq!(
+        config.get_instance("hidden").unwrap().browser,
+        BrowserTarget::Off
+    );
+    assert_eq!(
+        config.get_instance("jegap").unwrap().browser,
+        BrowserTarget::Default
+    );
 }
 
 #[tokio::test]
@@ -71,6 +77,7 @@ async fn plan_puts_dashboard_on_9201_and_the_rest_on_the_default() {
                 width: 1440,
                 height: 900,
                 urls: vec!["http://dashboard.localhost".into()],
+                autostart: Default::default(),
             },
             DesiredWindow {
                 port: 9202,
@@ -78,7 +85,11 @@ async fn plan_puts_dashboard_on_9201_and_the_rest_on_the_default() {
                 maximize: true,
                 width: 1440,
                 height: 900,
-                urls: vec!["http://blog.localhost".into(), "http://jegap.localhost".into()],
+                urls: vec![
+                    "http://blog.localhost".into(),
+                    "http://jegap.localhost".into()
+                ],
+                autostart: Default::default(),
             },
         ]
     );
@@ -100,9 +111,79 @@ async fn per_window_maximize_overrides_the_global_default() {
 }
 
 #[tokio::test]
+async fn window_autostart_parses_and_boot_skips_manual_and_block() {
+    use executor::browser::plan_windows_at;
+    use executor::config::Autostart;
+    let _g = LOCK.lock().await;
+    let config = config_from(
+        r#"{"$browser": {"windows": {"9201": {"autostart": "manual"}, "9202": {"autostart": "block"}, "9203": {"autostart": "auto"}, "9204": {}}}}"#,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        config.browser.windows[&9201].autostart,
+        Some(Autostart::Manual)
+    );
+    assert_eq!(
+        config.browser.windows[&9202].autostart,
+        Some(Autostart::Block)
+    );
+    assert_eq!(config.browser.windows[&9204].autostart, None);
+    let ports = |boot| {
+        plan_windows_at(&config, boot)
+            .into_iter()
+            .map(|w| w.port)
+            .collect::<Vec<_>>()
+    };
+    // Outside boot every window is wanted; at boot only auto (explicit or absent) launches.
+    assert_eq!(ports(false), vec![9201, 9202, 9203, 9204]);
+    assert_eq!(ports(true), vec![9203, 9204]);
+
+    let err = config_from(r#"{"$browser": {"windows": {"9201": {"autostart": "never"}}}}"#)
+        .await
+        .unwrap_err();
+    assert!(
+        err.contains("autostart must be auto, manual or block"),
+        "{err}"
+    );
+}
+
+#[tokio::test]
+async fn set_window_autostart_writes_only_the_policy() {
+    use executor::config::{Autostart, ConfigMutator, write_config};
+    let _g = LOCK.lock().await;
+    // config_from would drop its TempDir before the write, so set the config up here.
+    let dir = TempDir::new().unwrap();
+    unsafe {
+        std::env::set_var("XDG_CONFIG_HOME", dir.path().join("config"));
+        std::env::set_var("XDG_RUNTIME_DIR", dir.path().join("runtime"));
+    }
+    let path = executor::paths::config_file();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::create_dir_all(dir.path().join("runtime")).unwrap();
+    fs::write(
+        &path,
+        r#"{"$browser": {"maximize": true, "windows": {"9201": {"screen": 1}}}}"#,
+    )
+    .unwrap();
+    write_config(|m: &mut ConfigMutator| m.set_window_autostart(9201, Autostart::Block))
+        .await
+        .unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(executor::paths::config_file()).unwrap()).unwrap();
+    let window = &saved["$browser"]["windows"]["9201"];
+    assert_eq!(window["autostart"], "block");
+    // Only the policy is added; the window's other settings survive.
+    assert_eq!(window["screen"], 1);
+    assert_eq!(saved["$browser"]["maximize"], true);
+}
+
+#[tokio::test]
 async fn no_browser_section_means_no_windows() {
     let _g = LOCK.lock().await;
-    let config = config_from(r#"{"a": {"dir": "/tmp", "cmd": "x --port 1"}}"#).await.unwrap();
+    let config = config_from(r#"{"a": {"dir": "/tmp", "cmd": "x --port 1"}}"#)
+        .await
+        .unwrap();
     assert!(plan_windows(&config).is_empty());
 }
 
@@ -145,8 +226,24 @@ fn outputs_resolve_by_priority_and_feed_placement() {
     let outputs = outputs_by_priority(&kscreen);
     assert_eq!(outputs.len(), 2);
     let windows = vec![
-        DesiredWindow { port: 9201, screen: Some(1), maximize: true, width: 1, height: 1, urls: vec![] },
-        DesiredWindow { port: 9202, screen: Some(3), maximize: false, width: 1, height: 1, urls: vec![] },
+        DesiredWindow {
+            port: 9201,
+            screen: Some(1),
+            maximize: true,
+            width: 1,
+            height: 1,
+            urls: vec![],
+            autostart: Default::default(),
+        },
+        DesiredWindow {
+            port: 9202,
+            screen: Some(3),
+            maximize: false,
+            width: 1,
+            height: 1,
+            urls: vec![],
+            autostart: Default::default(),
+        },
     ];
     let rules = placement_rules(&windows, &outputs);
     assert_eq!(rules["cdp-9201"].output.as_deref(), Some("DP-3"));
@@ -158,13 +255,21 @@ fn outputs_resolve_by_priority_and_feed_placement() {
 
 #[test]
 fn hosts_ignore_path_port_and_case() {
-    assert_eq!(url_host("http://Jegap.localhost/a?b").as_deref(), Some("jegap.localhost"));
-    assert_eq!(url_host("http://u@x.localhost:8080").as_deref(), Some("x.localhost"));
+    assert_eq!(
+        url_host("http://Jegap.localhost/a?b").as_deref(),
+        Some("jegap.localhost")
+    );
+    assert_eq!(
+        url_host("http://u@x.localhost:8080").as_deref(),
+        Some("x.localhost")
+    );
     assert_eq!(url_host("about:blank"), None);
 }
 
 fn tabs(list: &[(&str, &str)]) -> Vec<(String, String)> {
-    list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    list.iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect()
 }
 
 #[test]
@@ -175,8 +280,14 @@ fn tabs_open_missing_and_close_only_what_was_dropped() {
         ("3", "http://c.localhost/"),
         ("4", "https://example.invalid/"),
     ]);
-    let wanted = vec!["http://a.localhost".to_string(), "http://d.localhost".to_string()];
-    let previous = vec!["http://a.localhost".to_string(), "http://b.localhost".to_string()];
+    let wanted = vec![
+        "http://a.localhost".to_string(),
+        "http://d.localhost".to_string(),
+    ];
+    let previous = vec![
+        "http://a.localhost".to_string(),
+        "http://b.localhost".to_string(),
+    ];
     let changes = tab_changes(&current, &wanted, &previous);
     assert_eq!(changes.open, vec!["http://d.localhost".to_string()]);
     // b was ours and is gone; c was opened by the user and stays.

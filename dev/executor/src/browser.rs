@@ -5,8 +5,8 @@
 //! (re)creates a unit when its launch spec changes; tabs follow the config through CDP,
 //! and a resident KWin script puts each window on its monitor before its first frame.
 
-use crate::cli::{fail, CliError};
-use crate::config::NormalizedConfig;
+use crate::cli::{CliError, fail};
+use crate::config::{Autostart, NormalizedConfig};
 use crate::paths::{home, state_dir};
 use crate::proxy::local_url;
 use crate::runner::fingerprint;
@@ -57,6 +57,8 @@ pub struct WindowSpec {
     /// Fixed tabs opened before the instance tabs.
     pub urls: Vec<String>,
     pub default: bool,
+    /// `None` when the key is absent: boot leaves the window as it is.
+    pub autostart: Option<Autostart>,
 }
 
 impl Default for WindowSpec {
@@ -68,6 +70,7 @@ impl Default for WindowSpec {
             height: DEFAULT_HEIGHT,
             urls: Vec::new(),
             default: false,
+            autostart: None,
         }
     }
 }
@@ -109,11 +112,7 @@ pub fn parse_target(name: &str, obj: &Map<String, Value>) -> Result<BrowserTarge
                     .ok_or_else(|| fail(format!("browser.cdp must be a port ({name})")));
             }
         }
-        Some(_) => {
-            return Err(fail(format!(
-                "browser must be false or an object ({name})"
-            )))
-        }
+        Some(_) => return Err(fail(format!("browser must be false or an object ({name})"))),
     }
     match obj.get("browser-cdp") {
         None => Ok(BrowserTarget::Default),
@@ -131,7 +130,11 @@ fn parse_u32(value: Option<&Value>, field: &str, port: &str) -> Result<Option<u3
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| *n > 0)
             .map(Some)
-            .ok_or_else(|| fail(format!("{RESERVED_KEY}.windows.{port}.{field} must be a positive integer"))),
+            .ok_or_else(|| {
+                fail(format!(
+                    "{RESERVED_KEY}.windows.{port}.{field} must be a positive integer"
+                ))
+            }),
     }
 }
 
@@ -150,7 +153,8 @@ pub fn parse_settings(raw: Option<&Value>) -> Result<BrowserSettings, CliError> 
     let obj = raw
         .as_object()
         .ok_or_else(|| fail(format!("{RESERVED_KEY} must be an object")))?;
-    let maximize = parse_bool(obj.get("maximize"), &format!("{RESERVED_KEY}.maximize"))?.unwrap_or(false);
+    let maximize =
+        parse_bool(obj.get("maximize"), &format!("{RESERVED_KEY}.maximize"))?.unwrap_or(false);
     let mut windows = BTreeMap::new();
     if let Some(list) = obj.get("windows") {
         let list = list
@@ -168,14 +172,16 @@ pub fn parse_settings(raw: Option<&Value>) -> Result<BrowserSettings, CliError> 
                     .iter()
                     .map(|u| {
                         u.as_str().map(str::to_string).ok_or_else(|| {
-                            fail(format!("{RESERVED_KEY}.windows.{key}.urls must hold strings"))
+                            fail(format!(
+                                "{RESERVED_KEY}.windows.{key}.urls must hold strings"
+                            ))
                         })
                     })
                     .collect::<Result<_, _>>()?,
                 Some(_) => {
                     return Err(fail(format!(
                         "{RESERVED_KEY}.windows.{key}.urls must be an array"
-                    )))
+                    )));
                 }
             };
             windows.insert(
@@ -188,12 +194,27 @@ pub fn parse_settings(raw: Option<&Value>) -> Result<BrowserSettings, CliError> 
                     urls,
                     default: parse_bool(w.get("default"), &format!("{RESERVED_KEY}.windows.{key}.default"))?
                         .unwrap_or(false),
+                    autostart: match w.get("autostart") {
+                        None => None,
+                        Some(Value::String(text)) => Some(Autostart::parse(text).ok_or_else(|| {
+                            fail(format!(
+                                "{RESERVED_KEY}.windows.{key}.autostart must be auto, manual or block"
+                            ))
+                        })?),
+                        Some(_) => {
+                            return Err(fail(format!(
+                                "{RESERVED_KEY}.windows.{key}.autostart must be auto, manual or block"
+                            )))
+                        }
+                    },
                 },
             );
         }
     }
     if windows.values().filter(|w| w.default).count() > 1 {
-        return Err(fail(format!("{RESERVED_KEY}: only one window may be default")));
+        return Err(fail(format!(
+            "{RESERVED_KEY}: only one window may be default"
+        )));
     }
     Ok(BrowserSettings { maximize, windows })
 }
@@ -210,6 +231,7 @@ pub struct DesiredWindow {
     pub width: u32,
     pub height: u32,
     pub urls: Vec<String>,
+    pub autostart: Autostart,
 }
 
 fn push_unique(list: &mut Vec<String>, url: String) {
@@ -219,7 +241,12 @@ fn push_unique(list: &mut Vec<String>, url: String) {
 }
 
 /// Windows to run and the tabs each holds. Empty when `$browser` declares no window.
+/// Once per boot (`boot` is true) a `manual` or `block` window is not launched.
 pub fn plan_windows(config: &NormalizedConfig) -> Vec<DesiredWindow> {
+    plan_windows_at(config, false)
+}
+
+pub fn plan_windows_at(config: &NormalizedConfig, boot: bool) -> Vec<DesiredWindow> {
     let settings = &config.browser;
     let Some(default_port) = settings.default_port() else {
         return Vec::new();
@@ -237,6 +264,7 @@ pub fn plan_windows(config: &NormalizedConfig) -> Vec<DesiredWindow> {
                     width: w.width,
                     height: w.height,
                     urls: w.urls.clone(),
+                    autostart: w.autostart.unwrap_or_default(),
                 },
             )
         })
@@ -257,10 +285,19 @@ pub fn plan_windows(config: &NormalizedConfig) -> Vec<DesiredWindow> {
             width: DEFAULT_WIDTH,
             height: DEFAULT_HEIGHT,
             urls: Vec::new(),
+            autostart: Autostart::Auto,
         });
         push_unique(&mut window.urls, local_url(name));
     }
-    windows.into_values().collect()
+    windows
+        .into_values()
+        .filter(|w| !(boot && matches!(w.autostart, Autostart::Manual | Autostart::Block)))
+        .collect()
+}
+
+/// A `$browser.windows` key naming `port`, matching how `parse_settings` reads it.
+pub fn window_key(key: &str) -> Option<u16> {
+    parse_port(&Value::String(key.to_string()))
 }
 
 pub fn unit_name(port: u16) -> String {
@@ -272,7 +309,9 @@ pub fn window_class(port: u16) -> String {
 }
 
 pub fn profile_dir(port: u16) -> PathBuf {
-    home().join(".cache/browser/profiles").join(port.to_string())
+    home()
+        .join(".cache/browser/profiles")
+        .join(port.to_string())
 }
 
 /// Chrome arguments without the start URLs: tabs change through CDP, never by relaunch.
@@ -311,7 +350,8 @@ pub fn outputs_by_priority(kscreen: &Value) -> BTreeMap<u32, String> {
         if output["enabled"] != Value::Bool(true) {
             continue;
         }
-        if let (Some(priority), Some(name)) = (output["priority"].as_u64(), output["name"].as_str()) {
+        if let (Some(priority), Some(name)) = (output["priority"].as_u64(), output["name"].as_str())
+        {
             map.insert(priority as u32, name.to_string());
         }
     }
@@ -388,7 +428,10 @@ pub fn url_host(url: &str) -> Option<String> {
     let rest = url.split_once("://")?.1;
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
-    let host = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
+    let host = authority
+        .rsplit_once('@')
+        .map(|(_, h)| h)
+        .unwrap_or(authority);
     let host = host.split(':').next().unwrap_or(host);
     (!host.is_empty()).then(|| host.to_ascii_lowercase())
 }
@@ -402,7 +445,11 @@ pub struct TabChanges {
 /// `tabs` are (id, url) of page targets. Opens wanted URLs whose host has no tab, and
 /// closes tabs whose host this window held last time but no longer wants. Tabs the user
 /// opened stay, and the last tab is never closed (Chrome would exit with it).
-pub fn tab_changes(tabs: &[(String, String)], wanted: &[String], previous: &[String]) -> TabChanges {
+pub fn tab_changes(
+    tabs: &[(String, String)],
+    wanted: &[String],
+    previous: &[String],
+) -> TabChanges {
     let hosts: BTreeSet<String> = tabs.iter().filter_map(|(_, url)| url_host(url)).collect();
     let open: Vec<String> = wanted
         .iter()
@@ -436,7 +483,10 @@ async fn run(program: &str, args: &[&str]) -> Option<(bool, String)> {
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true)
         .output();
-    let out = tokio::time::timeout(COMMAND_TIMEOUT, child).await.ok()?.ok()?;
+    let out = tokio::time::timeout(COMMAND_TIMEOUT, child)
+        .await
+        .ok()?
+        .ok()?;
     let text = if out.status.success() {
         String::from_utf8_lossy(&out.stdout).into_owned()
     } else {
@@ -452,7 +502,10 @@ async fn systemctl(args: &[&str]) -> Option<(bool, String)> {
 }
 
 pub async fn graphical_session_active() -> bool {
-    matches!(systemctl(&["is-active", "graphical-session.target"]).await, Some((true, _)))
+    matches!(
+        systemctl(&["is-active", "graphical-session.target"]).await,
+        Some((true, _))
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -485,19 +538,29 @@ pub async fn unit_state(port: u16) -> Option<UnitState> {
     Some(UnitState {
         active: matches!(active_state, "active" | "activating" | "reloading"),
         description: props.get("Description").copied().unwrap_or("").to_string(),
-        main_pid: props.get("MainPID").and_then(|p| p.parse().ok()).unwrap_or(0),
+        main_pid: props
+            .get("MainPID")
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(0),
     })
 }
 
 /// Ports of loaded `executor-browser-*` units.
 pub async fn unit_ports() -> Vec<u16> {
     let pattern = format!("{UNIT_PREFIX}*.service");
-    let Some((_, text)) = systemctl(&["list-units", "--all", "--plain", "--no-legend", &pattern]).await else {
+    let Some((_, text)) =
+        systemctl(&["list-units", "--all", "--plain", "--no-legend", &pattern]).await
+    else {
         return Vec::new();
     };
     text.lines()
         .filter_map(|line| line.split_whitespace().next())
-        .filter_map(|unit| unit.strip_prefix(UNIT_PREFIX)?.strip_suffix(".service")?.parse().ok())
+        .filter_map(|unit| {
+            unit.strip_prefix(UNIT_PREFIX)?
+                .strip_suffix(".service")?
+                .parse()
+                .ok()
+        })
         .collect()
 }
 
@@ -625,7 +688,9 @@ async fn load_kwin_script(source: &str) -> Result<(), String> {
     let dir = state_dir();
     let _ = tokio::fs::create_dir_all(&dir).await;
     let path = dir.join(format!("{KWIN_PLUGIN}.js"));
-    tokio::fs::write(&path, source).await.map_err(|e| e.to_string())?;
+    tokio::fs::write(&path, source)
+        .await
+        .map_err(|e| e.to_string())?;
     let _ = kwin("org.kde.kwin.Scripting.unloadScript", &[KWIN_PLUGIN]).await;
     let path = path.display().to_string();
     match kwin("org.kde.kwin.Scripting.loadScript", &[&path, KWIN_PLUGIN]).await {
@@ -661,7 +726,12 @@ async fn cdp_tabs(port: u16) -> Option<Vec<(String, String)>> {
         list.as_array()?
             .iter()
             .filter(|t| t["type"] == "page")
-            .filter_map(|t| Some((t["id"].as_str()?.to_string(), t["url"].as_str()?.to_string())))
+            .filter_map(|t| {
+                Some((
+                    t["id"].as_str()?.to_string(),
+                    t["url"].as_str()?.to_string(),
+                ))
+            })
             .collect(),
     )
 }
@@ -682,10 +752,13 @@ async fn cdp_open(port: u16, urls: &[String]) -> Result<(), String> {
         .as_str()
         .ok_or("no webSocketDebuggerUrl")?
         .to_string();
-    let (mut ws, _) = tokio::time::timeout(Duration::from_secs(3), tokio_tungstenite::connect_async(ws_url))
-        .await
-        .map_err(|_| "CDP connect timed out".to_string())?
-        .map_err(|e| e.to_string())?;
+    let (mut ws, _) = tokio::time::timeout(
+        Duration::from_secs(3),
+        tokio_tungstenite::connect_async(ws_url),
+    )
+    .await
+    .map_err(|_| "CDP connect timed out".to_string())?
+    .map_err(|e| e.to_string())?;
     for (i, url) in urls.iter().enumerate() {
         let id = i as u64 + 1;
         let msg = serde_json::json!({
@@ -693,9 +766,11 @@ async fn cdp_open(port: u16, urls: &[String]) -> Result<(), String> {
             "method": "Target.createTarget",
             "params": {"url": url, "background": true},
         });
-        ws.send(tokio_tungstenite::tungstenite::Message::Text(msg.to_string()))
-            .await
-            .map_err(|e| e.to_string())?;
+        ws.send(tokio_tungstenite::tungstenite::Message::Text(
+            msg.to_string(),
+        ))
+        .await
+        .map_err(|e| e.to_string())?;
         let reply = tokio::time::timeout(Duration::from_secs(3), async {
             while let Some(Ok(frame)) = ws.next().await {
                 if let Ok(text) = frame.to_text()
@@ -760,8 +835,33 @@ impl BrowserReconciler {
 
     /// Returns whether the graphical session is up (the caller ticks faster until it is).
     pub async fn tick(&mut self, config: &NormalizedConfig) -> bool {
-        let windows = plan_windows(config);
-        if windows.is_empty() {
+        self.tick_at(config, false).await
+    }
+
+    /// `boot` is the first pass of an `executor run` that found no `boot-applied` marker:
+    /// windows set to `manual` or `block` are not launched.
+    pub async fn tick_at(&mut self, config: &NormalizedConfig, boot: bool) -> bool {
+        self.tick_scoped(config, boot, None).await
+    }
+
+    /// One window only: `executor browser start <port>` must not bring back a sibling window
+    /// that was stopped on purpose, and never stops the others.
+    pub async fn tick_port(&mut self, config: &NormalizedConfig, port: u16) -> bool {
+        self.tick_scoped(config, false, Some(port)).await
+    }
+
+    async fn tick_scoped(
+        &mut self,
+        config: &NormalizedConfig,
+        boot: bool,
+        only: Option<u16>,
+    ) -> bool {
+        let planned = plan_windows_at(config, boot);
+        if only.is_some() && !graphical_session_active().await {
+            return false;
+        }
+        let windows = planned;
+        if only.is_none() && windows.is_empty() {
             // Only windows this process ran: a run without `$browser` (tests, another
             // config) must never stop browsers it does not own.
             for port in std::mem::take(&mut self.launched).into_keys() {
@@ -801,6 +901,12 @@ impl BrowserReconciler {
             self.wallet_waiting = false;
         }
 
+        if let Some(port) = only {
+            for w in windows.iter().filter(|w| w.port == port) {
+                self.reconcile_window(w).await;
+            }
+            return true;
+        }
         for w in &windows {
             self.reconcile_window(w).await;
         }
@@ -816,6 +922,12 @@ impl BrowserReconciler {
         true
     }
 
+    /// Launches one window regardless of the "stopped on purpose" memory, so
+    /// `executor browser start <port>` brings back a window this process stopped.
+    pub async fn launch_window(&mut self, w: &DesiredWindow) {
+        self.launch(w, spec_hash(w)).await;
+    }
+
     async fn reconcile_window(&mut self, w: &DesiredWindow) {
         let hash = spec_hash(w);
         let state = unit_state(w.port).await;
@@ -825,7 +937,10 @@ impl BrowserReconciler {
                 self.sync_tabs(w, state.main_pid).await;
             }
             Some(state) if state.active => {
-                log(format!("relaunching {} (launch spec changed)", unit_name(w.port)));
+                log(format!(
+                    "relaunching {} (launch spec changed)",
+                    unit_name(w.port)
+                ));
                 self.launch(w, hash).await;
             }
             _ if self.launched.get(&w.port) == Some(&hash) => {}
@@ -836,9 +951,19 @@ impl BrowserReconciler {
     async fn launch(&mut self, w: &DesiredWindow, hash: String) {
         match start_unit(w).await {
             Ok(()) => {
-                log(format!("started {} ({} tabs)", unit_name(w.port), w.urls.len()));
+                log(format!(
+                    "started {} ({} tabs)",
+                    unit_name(w.port),
+                    w.urls.len()
+                ));
                 let pid = unit_state(w.port).await.map(|s| s.main_pid).unwrap_or(0);
-                self.synced.insert(w.port, Synced { pid, urls: w.urls.clone() });
+                self.synced.insert(
+                    w.port,
+                    Synced {
+                        pid,
+                        urls: w.urls.clone(),
+                    },
+                );
             }
             Err(err) => log(format!("cannot start {}: {err}", unit_name(w.port))),
         }
@@ -873,7 +998,13 @@ impl BrowserReconciler {
                 changes.close.len()
             ));
         }
-        self.synced.insert(w.port, Synced { pid, urls: w.urls.clone() });
+        self.synced.insert(
+            w.port,
+            Synced {
+                pid,
+                urls: w.urls.clone(),
+            },
+        );
     }
 }
 
@@ -883,6 +1014,8 @@ impl BrowserReconciler {
 pub struct BrowserHandle {
     config: Arc<Mutex<Option<NormalizedConfig>>>,
     notify: Arc<Notify>,
+    /// First pass uses the boot plan when this `executor run` applied the boot policy.
+    boot: Arc<Mutex<bool>>,
 }
 
 impl BrowserHandle {
@@ -890,6 +1023,7 @@ impl BrowserHandle {
         let handle = Self {
             config: Arc::new(Mutex::new(None)),
             notify: Arc::new(Notify::new()),
+            boot: Arc::new(Mutex::new(false)),
         };
         let task = handle.clone();
         tokio::spawn(async move {
@@ -897,8 +1031,9 @@ impl BrowserHandle {
             let mut wait = IDLE_TICK;
             loop {
                 let config = task.config.lock().unwrap().clone();
+                let boot = std::mem::take(&mut *task.boot.lock().unwrap());
                 if let Some(config) = config {
-                    wait = if reconciler.tick(&config).await {
+                    wait = if reconciler.tick_at(&config, boot).await {
                         IDLE_TICK
                     } else {
                         WAIT_GRAPHICAL_TICK
@@ -913,6 +1048,11 @@ impl BrowserHandle {
     pub fn update(&self, config: &NormalizedConfig) {
         *self.config.lock().unwrap() = Some(config.clone());
         self.notify.notify_one();
+    }
+
+    /// The next pass is the boot pass: `manual`/`block` windows stay down.
+    pub fn set_boot(&self) {
+        *self.boot.lock().unwrap() = true;
     }
 
     pub fn poke(&self) {
