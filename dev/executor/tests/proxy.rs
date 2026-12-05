@@ -1,14 +1,14 @@
+use axum::Router;
 use axum::body::Body;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
-use axum::Router;
 use executor::config::{NormalizedConfig, NormalizedInstance};
-use executor::proxy::{local_url, upstream_unavailable_response, LocalProxy, LocalProxyOptions};
-use flate2::write::GzEncoder;
+use executor::proxy::{LocalProxy, LocalProxyOptions, local_url, upstream_unavailable_response};
 use flate2::Compression;
-use futures_util::{stream, SinkExt, StreamExt};
+use flate2::write::GzEncoder;
+use futures_util::{SinkExt, StreamExt, stream};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -104,9 +104,7 @@ async fn unavailable_html_is_not_cached() {
 
 #[tokio::test]
 async fn stalled_html_does_not_restart_first_boot() {
-    let app = Router::new().fallback(any(|| async {
-        std::future::pending::<Response>().await
-    }));
+    let app = Router::new().fallback(any(|| async { std::future::pending::<Response>().await }));
     let (port, stop) = spawn_router(app).await;
     let timed_out = Arc::new(Mutex::new(Vec::new()));
     let proxy = LocalProxy::bind(
@@ -181,9 +179,7 @@ async fn first_boot_does_not_abort_compile() {
 
 #[tokio::test]
 async fn restarts_after_start_budget() {
-    let app = Router::new().fallback(any(|| async {
-        std::future::pending::<Response>().await
-    }));
+    let app = Router::new().fallback(any(|| async { std::future::pending::<Response>().await }));
     let (port, stop) = spawn_router(app).await;
     let timed_out = Arc::new(Mutex::new(Vec::new()));
     let proxy = LocalProxy::bind(
@@ -522,10 +518,7 @@ async fn streams_and_strips_hop_headers() {
     assert!(forwarded.get("x-request-hop").is_none());
     assert!(forwarded.get("keep-alive").is_none());
     assert!(forwarded.get("te").is_none());
-    assert_eq!(
-        forwarded.get("x-request-visible").unwrap(),
-        "keep"
-    );
+    assert_eq!(forwarded.get("x-request-visible").unwrap(), "keep");
     assert_eq!(
         forwarded.get("host").unwrap(),
         format!("127.0.0.1:{port}").as_str()
@@ -561,9 +554,7 @@ async fn escapes_index_names() {
 
 #[tokio::test]
 async fn websocket_connect_timeout_closes() {
-    let app = Router::new().fallback(any(|| async {
-        std::future::pending::<Response>().await
-    }));
+    let app = Router::new().fallback(any(|| async { std::future::pending::<Response>().await }));
     let (port, stop) = spawn_router(app).await;
     let proxy = LocalProxy::bind(
         0,
@@ -587,7 +578,10 @@ async fn websocket_connect_timeout_closes() {
             other => panic!("unexpected {other:?}"),
         }
     };
-    assert_eq!(close.unwrap().code, tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode::Again);
+    assert_eq!(
+        close.unwrap().code,
+        tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode::Again
+    );
     wait_until(|| proxy.snapshot().pending_websockets == 0, 500).await;
     let _ = proxy.stop(None).await;
     let _ = stop.send(());
@@ -595,9 +589,7 @@ async fn websocket_connect_timeout_closes() {
 
 #[tokio::test]
 async fn websocket_queue_is_bounded() {
-    let app = Router::new().fallback(any(|| async {
-        std::future::pending::<Response>().await
-    }));
+    let app = Router::new().fallback(any(|| async { std::future::pending::<Response>().await }));
     let (port, stop) = spawn_router(app).await;
     let proxy = LocalProxy::bind(
         0,

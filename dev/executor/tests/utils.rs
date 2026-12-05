@@ -1,4 +1,4 @@
-use executor::runner::{journal_log, run_text, RunOptions};
+use executor::runner::{RunOptions, journal_log, run_text};
 
 #[test]
 fn missing_executable() {

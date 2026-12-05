@@ -1,6 +1,6 @@
 use executor::config::NormalizedInstance;
-use executor::pm::{ManagedProcessState, ProcessManager, ProcessManagerOptions};
 use executor::paths::state_dir;
+use executor::pm::{ManagedProcessState, ProcessManager, ProcessManagerOptions};
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -97,11 +97,12 @@ async fn missing_cwd_blocks() {
     });
     let proc = pm.start(&instance("bad", "true", "/no/such/executor-dir"));
     wait_state(&proc, ManagedProcessState::Blocked, 1_500).await;
-    assert!(proc
-        .snapshot()
-        .last_error
-        .unwrap_or_default()
-        .contains("working directory"));
+    assert!(
+        proc.snapshot()
+            .last_error
+            .unwrap_or_default()
+            .contains("working directory")
+    );
     let _ = proc.stop().await;
 }
 
@@ -271,7 +272,11 @@ async fn corrupt_identity_is_unowned() {
     let port = listener.local_addr().unwrap().port();
     let cmd = format!("sleep 5 # --port {port}");
     fs::create_dir_all(state_dir()).unwrap();
-    fs::write(state_dir().join("corrupt.pid"), format!("{}\n", std::process::id())).unwrap();
+    fs::write(
+        state_dir().join("corrupt.pid"),
+        format!("{}\n", std::process::id()),
+    )
+    .unwrap();
     fs::write(state_dir().join("corrupt.identity.json"), "not-json\n").unwrap();
     let pm = manager(defaults());
     let proc = pm.start(&instance("corrupt", &cmd, "/tmp"));
@@ -290,11 +295,12 @@ async fn lsof_failure_backs_off() {
     });
     let proc = pm.start(&instance("lsof", "sleep 5 # --port 43123", "/tmp"));
     wait_state(&proc, ManagedProcessState::Backoff, 2_000).await;
-    assert!(proc
-        .snapshot()
-        .last_error
-        .unwrap_or_default()
-        .contains("lsof helper failed"));
+    assert!(
+        proc.snapshot()
+            .last_error
+            .unwrap_or_default()
+            .contains("lsof helper failed")
+    );
     let _ = proc.stop().await;
 }
 
@@ -310,15 +316,20 @@ async fn lsof_timeout_backs_off() {
     let proc = pm.start(&instance("lto", "sleep 5 # --port 43124", "/tmp"));
     let deadline = std::time::Instant::now() + Duration::from_millis(7_000);
     while std::time::Instant::now() < deadline
-        && !proc.snapshot().last_error.unwrap_or_default().contains("timed out")
+        && !proc
+            .snapshot()
+            .last_error
+            .unwrap_or_default()
+            .contains("timed out")
     {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    assert!(proc
-        .snapshot()
-        .last_error
-        .unwrap_or_default()
-        .contains("timed out"));
+    assert!(
+        proc.snapshot()
+            .last_error
+            .unwrap_or_default()
+            .contains("timed out")
+    );
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_ne!(proc.state(), ManagedProcessState::Blocked);
     let _ = proc.stop().await;
@@ -335,11 +346,12 @@ async fn lsof_overflow_backs_off() {
     });
     let proc = pm.start(&instance("lov", "sleep 5 # --port 43125", "/tmp"));
     wait_state(&proc, ManagedProcessState::Backoff, 8_000).await;
-    assert!(proc
-        .snapshot()
-        .last_error
-        .unwrap_or_default()
-        .contains("output exceeded"));
+    assert!(
+        proc.snapshot()
+            .last_error
+            .unwrap_or_default()
+            .contains("output exceeded")
+    );
     let _ = proc.stop().await;
 }
 

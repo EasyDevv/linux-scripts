@@ -1,16 +1,20 @@
 use crate::browser::BrowserHandle;
 use crate::cli::CliError;
-use crate::config::{ensure_config_file, read_config, source_fingerprint, NormalizedConfig, NormalizedInstance};
-use crate::paths::{config_dir, config_name, runtime_state_file, SAFETY_POLL_INTERVAL_MS, CONFIG_WATCH_DEBOUNCE_MS};
+use crate::config::{
+    NormalizedConfig, NormalizedInstance, ensure_config_file, read_config, source_fingerprint,
+};
+use crate::paths::{
+    CONFIG_WATCH_DEBOUNCE_MS, SAFETY_POLL_INTERVAL_MS, config_dir, config_name, runtime_state_file,
+};
 use crate::pm::{ManagedProcess, ProcessManager, ProcessManagerOptions};
 use crate::proxy::{LocalProxy, LocalProxyOptions};
 use crate::runner::now_ms;
-use crate::state::{write_runtime_state, RuntimeStateFile, SupervisorInfo};
+use crate::state::{RuntimeStateFile, SupervisorInfo, write_runtime_state};
 use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::signal::unix::{signal, SignalKind};
+use tokio::signal::unix::{SignalKind, signal};
 
 struct ManagedEntry {
     spec_key: String,
@@ -39,7 +43,11 @@ fn spec_key(config: &NormalizedConfig, instance: &NormalizedInstance) -> String 
         instance.dir,
         instance.cmd,
         instance.env,
-        config.restart_tokens.get(&instance.name).cloned().unwrap_or_default()
+        config
+            .restart_tokens
+            .get(&instance.name)
+            .cloned()
+            .unwrap_or_default()
     )
 }
 
@@ -197,10 +205,10 @@ pub async fn run_supervisor(proxy_port: u16, booted: bool) -> Result<(), CliErro
                                         spec_key,
                                     } => {
                                         let process = pm.start(&instance);
-                                        managed.lock().unwrap().insert(
-                                            name,
-                                            ManagedEntry { spec_key, process },
-                                        );
+                                        managed
+                                            .lock()
+                                            .unwrap()
+                                            .insert(name, ManagedEntry { spec_key, process });
                                     }
                                     ReconcileAction::Replace {
                                         name,
@@ -217,10 +225,10 @@ pub async fn run_supervisor(proxy_port: u16, booted: bool) -> Result<(), CliErro
                                             let _ = current.process.stop().await;
                                         }
                                         let process = pm.start(&instance);
-                                        managed.lock().unwrap().insert(
-                                            name,
-                                            ManagedEntry { spec_key, process },
-                                        );
+                                        managed
+                                            .lock()
+                                            .unwrap()
+                                            .insert(name, ManagedEntry { spec_key, process });
                                     }
                                     ReconcileAction::Stop { name } => {
                                         // Take the entry out first: a guard in the `if let`

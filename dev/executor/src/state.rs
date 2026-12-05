@@ -38,7 +38,10 @@ pub fn write_runtime_state(state: &RuntimeStateFile) -> Result<(), CliError> {
         fs::create_dir_all(parent)?;
     }
     let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-    fs::write(&tmp, format!("{}\n", serde_json::to_string_pretty(state).unwrap()))?;
+    fs::write(
+        &tmp,
+        format!("{}\n", serde_json::to_string_pretty(state).unwrap()),
+    )?;
     fs::rename(&tmp, path)?;
     let _ = fs::remove_file(&tmp);
     Ok(())

@@ -44,7 +44,10 @@ fn blocked_reports_error() {
     assert!(backoff.contains("reload failed for api"));
     assert!(backoff.contains("instance is in backoff"));
     assert!(backoff.contains("exit 1"));
-    assert!(runtime_state_failure("web", "start", &snap(ManagedProcessState::Running, 1, None)).is_none());
+    assert!(
+        runtime_state_failure("web", "start", &snap(ManagedProcessState::Running, 1, None))
+            .is_none()
+    );
 }
 
 #[test]

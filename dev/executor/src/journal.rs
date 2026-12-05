@@ -1,6 +1,6 @@
-use crate::cli::{fail, CliError};
+use crate::cli::{CliError, fail};
 use crate::paths::SERVICE_NAME as PATH_SERVICE;
-use crate::runner::{print_command, run_text, split_lines, RunOptions};
+use crate::runner::{RunOptions, print_command, run_text, split_lines};
 
 pub const SERVICE_NAME: &str = PATH_SERVICE;
 
@@ -55,7 +55,10 @@ pub fn reload_executor_service() -> Result<(), CliError> {
         "is-active".into(),
         SERVICE_NAME.into(),
     ];
-    let active = run_text(&active_args, RunOptions::default()).stdout.trim().to_string();
+    let active = run_text(&active_args, RunOptions::default())
+        .stdout
+        .trim()
+        .to_string();
     if active == "active" {
         let args = vec![
             "/usr/bin/systemctl".into(),
@@ -91,7 +94,9 @@ pub fn reload_executor_service() -> Result<(), CliError> {
     print_command(&start_args);
     let start = run_text(&start_args, RunOptions::default());
     if !start.success {
-        let output = format!("{}{}", start.stdout, start.stderr).trim().to_string();
+        let output = format!("{}{}", start.stdout, start.stderr)
+            .trim()
+            .to_string();
         if !output.is_empty() {
             eprintln!("{output}");
         }
@@ -132,7 +137,9 @@ pub fn verify_executor_service_active() -> Result<(), CliError> {
     ];
     print_command(&status_args);
     let status = run_text(&status_args, RunOptions::default());
-    let output = format!("{}{}", status.stdout, status.stderr).trim().to_string();
+    let output = format!("{}{}", status.stdout, status.stderr)
+        .trim()
+        .to_string();
     if !output.is_empty() {
         println!("{output}");
     }

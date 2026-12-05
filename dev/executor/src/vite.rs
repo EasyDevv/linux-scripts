@@ -11,11 +11,7 @@ pub fn vite_ready_pattern() -> String {
 
 fn vite_version(dir: &str) -> String {
     let expanded = if let Some(rest) = dir.strip_prefix("~/") {
-        format!(
-            "{}/{}",
-            std::env::var("HOME").unwrap_or_default(),
-            rest
-        )
+        format!("{}/{}", std::env::var("HOME").unwrap_or_default(), rest)
     } else {
         dir.to_string()
     };

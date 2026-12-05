@@ -385,6 +385,14 @@ async fn remove_instance_drops_key_and_control_entries() {
     assert!(config.instances.contains_key("keep"));
     assert!(config.disabled.contains("keep"));
     assert!(!config.disabled.contains("app"));
-    assert!(write_config(|m: &mut ConfigMutator| m.remove_instance("missing")).await.is_err());
-    assert!(write_config(|m: &mut ConfigMutator| m.remove_instance("$control")).await.is_err());
+    assert!(
+        write_config(|m: &mut ConfigMutator| m.remove_instance("missing"))
+            .await
+            .is_err()
+    );
+    assert!(
+        write_config(|m: &mut ConfigMutator| m.remove_instance("$control"))
+            .await
+            .is_err()
+    );
 }

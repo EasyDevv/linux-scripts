@@ -1,10 +1,10 @@
-use crate::cli::{fail, CliError};
+use crate::cli::{CliError, fail};
 use crate::config::NormalizedInstance;
 use crate::paths::state_dir;
 use crate::runner::{
-    extract_port, fingerprint, journal_log, now_ms, run_text_timed, RunOptions, RunResult,
+    RunOptions, RunResult, extract_port, fingerprint, journal_log, now_ms, run_text_timed,
 };
-use nix::sys::signal::{kill, Signal};
+use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -110,11 +110,7 @@ impl ProcessManager {
         Ok(!self.instance_runtime_pids(name, cmd).await?.is_empty())
     }
 
-    pub async fn instance_runtime_pids(
-        &self,
-        name: &str,
-        cmd: &str,
-    ) -> Result<Vec<u32>, CliError> {
+    pub async fn instance_runtime_pids(&self, name: &str, cmd: &str) -> Result<Vec<u32>, CliError> {
         if let Some(pid) = read_instance_pid(name) {
             if stored_process_matches(name, cmd, pid) {
                 return Ok(collect_descendant_pids(pid, &self.options.ps_path));
@@ -361,7 +357,8 @@ async fn run_loop(
         let child = match spawn_instance(&instance, &env, &options, &tag) {
             Ok(child) => child,
             Err(error) => {
-                let permanent = error.contains("No such file") || error.contains("Permission denied");
+                let permanent =
+                    error.contains("No such file") || error.contains("Permission denied");
                 set_error(&inner, &options, &error);
                 if permanent {
                     set_state(&inner, &options, ManagedProcessState::Blocked);
@@ -437,7 +434,11 @@ fn notify_change(options: &ProcessManagerOptions) {
     }
 }
 
-fn set_state(inner: &Arc<Mutex<Inner>>, options: &ProcessManagerOptions, state: ManagedProcessState) {
+fn set_state(
+    inner: &Arc<Mutex<Inner>>,
+    options: &ProcessManagerOptions,
+    state: ManagedProcessState,
+) {
     inner.lock().unwrap().snapshot.state = state;
     notify_change(options);
 }
@@ -482,7 +483,13 @@ fn retry_delay(delays: &[u64], jitter: f64, attempt: u32) -> u64 {
 }
 
 fn short_error(error: &str) -> String {
-    error.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect()
+    error
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(300)
+        .collect()
 }
 
 fn executable_exists(path: &Path) -> bool {
@@ -543,7 +550,9 @@ fn port_has_foreign_occupant(
             }
         }
     }
-    Some(format!("port {port} is already in use by an external process"))
+    Some(format!(
+        "port {port} is already in use by an external process"
+    ))
 }
 
 fn control_helper_failure(helper: &str, result: &RunResult, allow_empty: bool) -> Option<String> {
@@ -629,7 +638,13 @@ fn scope_usable(path: &Path) -> bool {
 fn scope_unit(name: &str) -> String {
     let safe: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let id = uuid::Uuid::now_v7().simple().to_string();
     format!("executor-{safe}-{}", &id[id.len() - 8..])
@@ -702,11 +717,7 @@ fn command_args(
         args = prefixed;
     }
     if executable_exists(Path::new("/usr/bin/stdbuf")) {
-        let mut prefixed = vec![
-            "/usr/bin/stdbuf".into(),
-            "-oL".into(),
-            "-eL".into(),
-        ];
+        let mut prefixed = vec!["/usr/bin/stdbuf".into(), "-oL".into(), "-eL".into()];
         prefixed.extend(args);
         args = prefixed;
     }

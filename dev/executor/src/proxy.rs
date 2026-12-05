@@ -1,12 +1,12 @@
 use crate::config::NormalizedConfig;
 use crate::runner::extract_port;
+use axum::Router;
 use axum::body::Body;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, FromRequest};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::any;
-use axum::Router;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -171,8 +171,14 @@ impl LocalProxy {
 
     pub async fn stop(&self, grace: Option<Duration>) -> Result<(), std::io::Error> {
         let _ = self.shutdown.send(true);
-        let wait = grace.unwrap_or(Duration::from_millis(self.state.options.stop_grace_period_ms));
-        tokio::time::sleep(wait.min(Duration::from_millis(50)).max(Duration::from_millis(5))).await;
+        let wait = grace.unwrap_or(Duration::from_millis(
+            self.state.options.stop_grace_period_ms,
+        ));
+        tokio::time::sleep(
+            wait.min(Duration::from_millis(50))
+                .max(Duration::from_millis(5)),
+        )
+        .await;
         Ok(())
     }
 }
@@ -243,7 +249,12 @@ async fn handle(
     proxy_http(state, req, name, port, host).await
 }
 
-async fn proxy_ws(state: Arc<ProxyState>, req: Request<Body>, name: String, port: String) -> Response {
+async fn proxy_ws(
+    state: Arc<ProxyState>,
+    req: Request<Body>,
+    name: String,
+    port: String,
+) -> Response {
     let path_and_query = req
         .uri()
         .path_and_query()
@@ -570,7 +581,8 @@ impl Drop for PendingAbort {
 }
 
 async fn stream_response(state: Arc<ProxyState>, response: reqwest::Response) -> Response {
-    let status = StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let status =
+        StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     let skip = hop_names(response.headers());
     let mut out_headers = HeaderMap::new();
     for (key, value) in response.headers() {
@@ -621,8 +633,16 @@ fn name_in_succeeded(state: &ProxyState, name: &str) -> bool {
 
 fn record_nav(state: &ProxyState, name: &str, succeeded: bool, timed_out: bool) {
     if succeeded {
-        state.navigation_succeeded.lock().unwrap().insert(name.to_string());
-        state.navigation_failure_started.lock().unwrap().remove(name);
+        state
+            .navigation_succeeded
+            .lock()
+            .unwrap()
+            .insert(name.to_string());
+        state
+            .navigation_failure_started
+            .lock()
+            .unwrap()
+            .remove(name);
         return;
     }
     let ready = state.navigation_succeeded.lock().unwrap().contains(name);
@@ -650,10 +670,17 @@ fn record_nav(state: &ProxyState, name: &str, succeeded: bool, timed_out: bool) 
 
 fn unavailable(html: bool, ready: bool) -> Response {
     let mut headers = HeaderMap::new();
-    headers.insert("cache-control", HeaderValue::from_static("no-store, max-age=0"));
+    headers.insert(
+        "cache-control",
+        HeaderValue::from_static("no-store, max-age=0"),
+    );
     headers.insert("retry-after", HeaderValue::from_static("1"));
     if html {
-        let title = if ready { "Restarting…" } else { "Starting…" };
+        let title = if ready {
+            "Restarting…"
+        } else {
+            "Starting…"
+        };
         let verb = if ready { "restarting" } else { "starting" };
         let body = format!(
             "<!doctype html><html><head><meta http-equiv=\"refresh\" content=\"1\"><title>{title}</title></head><body><p>Development server {verb}…</p></body></html>"

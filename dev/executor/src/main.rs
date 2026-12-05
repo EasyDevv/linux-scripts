@@ -1,4 +1,4 @@
-use executor::{run_command, CliError};
+use executor::{CliError, run_command};
 
 #[tokio::main]
 async fn main() {

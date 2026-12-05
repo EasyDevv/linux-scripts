@@ -1,10 +1,12 @@
-use crate::cli::{fail, CliError};
+use crate::cli::{CliError, fail};
 use crate::journal::{
     reload_executor_service, show_executor_service_logs, show_instance_logs,
     verify_executor_service_active,
 };
-use crate::pm::{ManagedProcessSnapshot, ManagedProcessState, ProcessManager, ProcessManagerOptions};
-use crate::runner::{format_since, print_command, run_text, sleep_ms, RunOptions, RunResult};
+use crate::pm::{
+    ManagedProcessSnapshot, ManagedProcessState, ProcessManager, ProcessManagerOptions,
+};
+use crate::runner::{RunOptions, RunResult, format_since, print_command, run_text, sleep_ms};
 use crate::state::RuntimeStateFile;
 use crate::vite::print_vite_ready_fallback;
 use std::collections::BTreeMap;
@@ -33,7 +35,12 @@ pub fn runtime_state_failure(
     let detail = if let Some(error) = &snapshot.last_error {
         format!(": {error}")
     } else if let Some(exit) = &snapshot.last_exit {
-        let mut text = format!(" (exit {}", exit.exit_code.map(|code| code.to_string()).unwrap_or_else(|| "unknown".into()));
+        let mut text = format!(
+            " (exit {}",
+            exit.exit_code
+                .map(|code| code.to_string())
+                .unwrap_or_else(|| "unknown".into())
+        );
         if let Some(signal) = &exit.signal_code {
             text.push_str(&format!(", signal {signal}"));
         }
@@ -43,9 +50,9 @@ pub fn runtime_state_failure(
         String::new()
     };
     match snapshot.state {
-        ManagedProcessState::Blocked => Some(format!(
-            "[executor] {label} blocked for {name}{detail}"
-        )),
+        ManagedProcessState::Blocked => {
+            Some(format!("[executor] {label} blocked for {name}{detail}"))
+        }
         ManagedProcessState::Backoff => Some(format!(
             "[executor] {label} failed for {name}: instance is in backoff{detail}"
         )),
@@ -61,7 +68,8 @@ fn same_runtime_snapshot(left: &ManagedProcessSnapshot, right: &ManagedProcessSn
         && left.pid == right.pid
         && left.started_at == right.started_at
         && left.last_error == right.last_error
-        && left.last_exit.as_ref().map(|exit| exit.at) == right.last_exit.as_ref().map(|exit| exit.at)
+        && left.last_exit.as_ref().map(|exit| exit.at)
+            == right.last_exit.as_ref().map(|exit| exit.at)
 }
 
 fn runtime_start_observed(
@@ -72,7 +80,8 @@ fn runtime_start_observed(
     if snapshot.state != ManagedProcessState::Running || !process_alive(snapshot.pid) {
         return false;
     }
-    if !require_restart || before.is_none_or(|before| before.state != ManagedProcessState::Running) {
+    if !require_restart || before.is_none_or(|before| before.state != ManagedProcessState::Running)
+    {
         return true;
     }
     let before = before.unwrap();
@@ -86,7 +95,8 @@ pub fn runtime_start_complete(
     require_restart: bool,
 ) -> bool {
     runtime_available
-        && snapshot.is_some_and(|snapshot| runtime_start_observed(snapshot, before, require_restart))
+        && snapshot
+            .is_some_and(|snapshot| runtime_start_observed(snapshot, before, require_restart))
 }
 
 pub fn runtime_stop_complete(
@@ -134,7 +144,9 @@ async fn stable_runtime_start(
     require_restart: bool,
 ) -> Result<bool, CliError> {
     let runtime = read_runtime_state().await?;
-    let snapshot = runtime.as_ref().and_then(|runtime| runtime.instances.get(name));
+    let snapshot = runtime
+        .as_ref()
+        .and_then(|runtime| runtime.instances.get(name));
     let Some(snapshot) = snapshot else {
         return Ok(false);
     };
@@ -222,7 +234,10 @@ async fn wait_for_log_pattern(
         );
     }
     let runtime = read_runtime_state().await?;
-    if let Some(snapshot) = runtime.as_ref().and_then(|runtime| runtime.instances.get(name)) {
+    if let Some(snapshot) = runtime
+        .as_ref()
+        .and_then(|runtime| runtime.instances.get(name))
+    {
         if let Some(failure) = runtime_state_failure(name, label, snapshot) {
             return Err(fail(failure));
         }
@@ -268,7 +283,9 @@ async fn wait_for_instance_ready(
     let pm = ProcessManager::new(BTreeMap::new(), ProcessManagerOptions::default());
     while Instant::now() < deadline {
         let runtime = read_runtime_state().await?;
-        let snapshot = runtime.as_ref().and_then(|runtime| runtime.instances.get(name));
+        let snapshot = runtime
+            .as_ref()
+            .and_then(|runtime| runtime.instances.get(name));
         if let Some(snapshot) = snapshot {
             if let Some(failure) = runtime_state_failure(name, label, snapshot) {
                 return Err(fail(failure));
@@ -293,7 +310,12 @@ async fn wait_for_instance_ready(
             {
                 let ready_at = *port_ready_at.get_or_insert_with(Instant::now);
                 if ready_at.elapsed() >= Duration::from_secs(5) {
-                    print_vite_ready_fallback(dir, name, port, started_at.elapsed().as_millis() as u64);
+                    print_vite_ready_fallback(
+                        dir,
+                        name,
+                        port,
+                        started_at.elapsed().as_millis() as u64,
+                    );
                     return Ok(());
                 }
             }
@@ -303,7 +325,10 @@ async fn wait_for_instance_ready(
     let result = run_text(&args, RunOptions::default());
     print_readiness_result(&args, &result);
     let runtime = read_runtime_state().await?;
-    if let Some(snapshot) = runtime.as_ref().and_then(|runtime| runtime.instances.get(name)) {
+    if let Some(snapshot) = runtime
+        .as_ref()
+        .and_then(|runtime| runtime.instances.get(name))
+    {
         if let Some(failure) = runtime_state_failure(name, label, snapshot) {
             return Err(fail(failure));
         }
@@ -393,7 +418,9 @@ pub async fn stop_and_verify(name: &str) -> Result<(), CliError> {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
         let runtime = read_runtime_state().await?;
-        let snapshot = runtime.as_ref().and_then(|runtime| runtime.instances.get(name));
+        let snapshot = runtime
+            .as_ref()
+            .and_then(|runtime| runtime.instances.get(name));
         if let Some(snapshot) = snapshot {
             if snapshot.state == ManagedProcessState::Running {
                 let restarted = before.as_ref().is_none_or(|before| {
@@ -426,7 +453,9 @@ pub async fn stop_and_verify(name: &str) -> Result<(), CliError> {
     let result = run_text(&args, RunOptions::default());
     print_readiness_result(&args, &result);
     let runtime = read_runtime_state().await?;
-    let snapshot = runtime.as_ref().and_then(|runtime| runtime.instances.get(name));
+    let snapshot = runtime
+        .as_ref()
+        .and_then(|runtime| runtime.instances.get(name));
     let detail = snapshot
         .map(|snapshot| {
             let error = snapshot

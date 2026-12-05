@@ -1,7 +1,7 @@
 use executor::NormalizedConfig;
 use executor::browser::{
-    BrowserTarget, DesiredWindow, launch_args, outputs_by_priority, placement_rules,
-    placement_script, plan_windows, spec_hash, tab_changes, url_host,
+    BrowserTarget, DesiredWindow, child_display_env, launch_args, outputs_by_priority,
+    placement_rules, placement_script, plan_windows, spec_hash, tab_changes, url_host,
 };
 use executor::config::read_config;
 use std::fs;
@@ -300,4 +300,26 @@ fn the_last_tab_is_never_closed() {
     let changes = tab_changes(&current, &[], &["http://a.localhost".to_string()]);
     assert!(changes.open.is_empty());
     assert!(changes.close.is_empty());
+}
+
+#[test]
+fn kscreen_child_takes_the_session_display_the_service_lacks() {
+    let shown = "HOME=/home/u\nWAYLAND_DISPLAY=wayland-0\nDISPLAY=:1\nXAUTHORITY=\n";
+    // Service started before login: no display of its own, so the session's is passed.
+    let env = child_display_env(shown, |_| None).expect("session has a display");
+    assert_eq!(
+        env,
+        vec![
+            ("WAYLAND_DISPLAY".to_string(), "wayland-0".to_string()),
+            ("DISPLAY".to_string(), ":1".to_string()),
+        ]
+    );
+    // Own variables win; nothing is overridden.
+    let own = |key: &str| (key == "WAYLAND_DISPLAY").then(|| "wayland-1".to_string());
+    assert_eq!(
+        child_display_env(shown, own).unwrap(),
+        vec![("DISPLAY".to_string(), ":1".to_string())]
+    );
+    // No display anywhere (logged out): skip kscreen-doctor instead of letting it abort.
+    assert_eq!(child_display_env("HOME=/home/u\n", |_| None), None);
 }

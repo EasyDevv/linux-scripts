@@ -75,17 +75,21 @@ pub fn shell_quote(value: &str) -> String {
     if value.is_empty() {
         return "''".into();
     }
-    if value
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | ':' | '@' | '%' | '+' | '=' | ',' | '-'))
-    {
+    if value.chars().all(|c| {
+        c.is_ascii_alphanumeric()
+            || matches!(c, '_' | '.' | '/' | ':' | '@' | '%' | '+' | '=' | ',' | '-')
+    }) {
         return value.into();
     }
     format!("'{}'", value.replace('\'', r"'\''"))
 }
 
 pub fn print_command(args: &[String]) {
-    let joined = args.iter().map(|a| shell_quote(a)).collect::<Vec<_>>().join(" ");
+    let joined = args
+        .iter()
+        .map(|a| shell_quote(a))
+        .collect::<Vec<_>>()
+        .join(" ");
     println!("▶ {joined}");
 }
 
@@ -320,7 +324,9 @@ fn fallback_journal(tag: &str, message: &str, command_path: &str, detail: &str) 
     let last = map.get(command_path).copied().unwrap_or(0);
     if now.saturating_sub(last) >= JOURNAL_FAILURE_RATE_LIMIT_MS {
         map.insert(command_path.to_string(), now);
-        eprintln!("[executor] journal logging unavailable; falling back to supervisor stderr ({detail})");
+        eprintln!(
+            "[executor] journal logging unavailable; falling back to supervisor stderr ({detail})"
+        );
     }
     eprint!("[{tag}] {message}");
     if !message.ends_with('\n') {
@@ -348,7 +354,11 @@ pub fn fingerprint(text: &str) -> String {
 }
 
 pub fn split_lines(output: &str) -> Vec<String> {
-    output.replace('\r', "").lines().map(str::to_string).collect()
+    output
+        .replace('\r', "")
+        .lines()
+        .map(str::to_string)
+        .collect()
 }
 
 impl From<std::io::Error> for CliError {

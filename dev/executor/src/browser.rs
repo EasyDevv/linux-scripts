@@ -653,8 +653,61 @@ async fn open_wallet() -> bool {
             .is_ok_and(|handle| handle >= 0)
 }
 
+/// The display variables a GUI child needs: this process's own, else the session's from
+/// `systemctl --user show-environment` (`KEY=value` lines). `None` when neither has a display.
+/// executor.service starts before the desktop login, so its own environment usually lacks them.
+pub fn child_display_env(
+    shown: &str,
+    own: impl Fn(&str) -> Option<String>,
+) -> Option<Vec<(String, String)>> {
+    const KEYS: [&str; 3] = ["WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY"];
+    let session: HashMap<&str, &str> = shown
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(key, value)| KEYS.contains(key) && !value.is_empty())
+        .collect();
+    let mut env = Vec::new();
+    for key in KEYS {
+        if own(key).is_some_and(|value| !value.is_empty()) {
+            continue;
+        }
+        if let Some(value) = session.get(key) {
+            env.push((key.to_string(), value.to_string()));
+        }
+    }
+    let has = |key: &str| {
+        own(key).is_some_and(|value| !value.is_empty()) || env.iter().any(|(k, _)| k == key)
+    };
+    (has("WAYLAND_DISPLAY") || has("DISPLAY")).then_some(env)
+}
+
 async fn kscreen_outputs() -> BTreeMap<u32, String> {
-    match run("/usr/bin/kscreen-doctor", &["-j"]).await {
+    let shown = match systemctl(&["show-environment"]).await {
+        Some((true, text)) => text,
+        _ => String::new(),
+    };
+    // kscreen-doctor aborts (and dumps core) without a display: skip it rather than crash
+    // every reconcile tick; placement then falls back to no monitor priorities.
+    let Some(env) = child_display_env(&shown, |key| std::env::var(key).ok()) else {
+        return BTreeMap::new();
+    };
+    let child = Command::new("/usr/bin/kscreen-doctor")
+        .arg("-j")
+        .envs(env)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    let result = tokio::time::timeout(COMMAND_TIMEOUT, child)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .map(|out| {
+            (
+                out.status.success(),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+            )
+        });
+    match result {
         Some((true, text)) => serde_json::from_str::<Value>(&text)
             .map(|v| outputs_by_priority(&v))
             .unwrap_or_default(),
