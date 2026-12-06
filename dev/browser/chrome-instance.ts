@@ -71,17 +71,25 @@ export async function ensureUserDataGitignored(
 	userDataDir: string,
 ): Promise<boolean> {
 	const root = projectRootForUserDataDir(userDataDir);
-	if (!root || !existsSync(join(root, ".git"))) return false;
-	const gitignorePath = join(root, ".gitignore");
+	if (!root) return false;
+	// The profile may sit in a subfolder of a repo (`browser open` run from `skills/x/scripts`): the entry goes
+	// into the repo root's .gitignore, unanchored there so it covers that subfolder.
+	let top = root;
+	while (!existsSync(join(top, ".git"))) {
+		if (dirname(top) === top) return false;
+		top = dirname(top);
+	}
+	const nested = top !== root;
+	const gitignorePath = join(top, ".gitignore");
 	const existing = existsSync(gitignorePath)
 		? await readFile(gitignorePath, "utf-8")
 		: "";
-	const entries = new Set([
-		USER_DATA_GITIGNORE_ENTRY,
-		".user-data/",
-		"/.user-data",
-		".user-data",
-	]);
+	// Anchored entries cover the root only; a nested profile needs an unanchored one.
+	const entries = new Set(
+		nested
+			? [".user-data/", ".user-data", "**/.user-data/", "**/.user-data"]
+			: [USER_DATA_GITIGNORE_ENTRY, ".user-data/", "/.user-data", ".user-data"],
+	);
 	if (existing.split(/\r?\n/).some((line) => entries.has(line.trim()))) {
 		return false;
 	}
@@ -89,7 +97,7 @@ export async function ensureUserDataGitignored(
 		existing && !existing.endsWith("\n") ? "\n" : "";
 	await Bun.write(
 		gitignorePath,
-		`${existing}${prefix}${USER_DATA_GITIGNORE_ENTRY}\n`,
+		`${existing}${prefix}${nested ? ".user-data/" : USER_DATA_GITIGNORE_ENTRY}\n`,
 	);
 	return true;
 }

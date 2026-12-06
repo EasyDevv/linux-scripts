@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -133,6 +134,19 @@ test("appends after content without a trailing newline and skips existing varian
 	expect(await readFile(join(variant, ".gitignore"), "utf-8")).toBe(
 		".user-data/\n",
 	);
+});
+
+test("a profile in a repo subfolder adds an unanchored .user-data/ to the repo root", async () => {
+	const root = await mkdtemp("/tmp/browser-gitignore-");
+	tempRoots.push(root);
+	await mkdir(join(root, ".git"));
+	await writeFile(join(root, ".gitignore"), "/.user-data/\n");
+	const profile = join(root, "skills", "x", "scripts", ".user-data", "chrome-scripts");
+
+	expect(await ensureUserDataGitignored(profile)).toBe(true);
+	expect(await readFile(join(root, ".gitignore"), "utf-8")).toBe("/.user-data/\n.user-data/\n");
+	expect(existsSync(join(root, "skills", "x", "scripts", ".gitignore"))).toBe(false);
+	expect(await ensureUserDataGitignored(profile)).toBe(false);
 });
 
 test("does not touch .gitignore outside a git repo or for global profiles", async () => {
