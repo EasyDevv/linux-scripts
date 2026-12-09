@@ -150,7 +150,7 @@ describe("transcript parsing", () => {
 				timestamp: at(2),
 				message: {
 					model: "claude-a",
-					content: [{ type: "tool_use", name: "Skill", input: { skill: "write-a-rule" } }],
+					content: [{ type: "tool_use", name: "Skill", input: { skill: "write-rule" } }],
 				},
 			},
 			{
@@ -207,13 +207,13 @@ describe("building blocks", () => {
 	test("skillsUsed sees SKILL.md reads, shell cats, and Skill calls, but not edits", () => {
 		const used = skillsUsed([
 			tool(1, "read", { path: "/home/u/.agents/skills-routed/build-frontend/SKILL.md" }),
-			tool(2, "Read", { file_path: "/home/u/.claude/skills/write-a-rule/SKILL.md" }),
+			tool(2, "Read", { file_path: "/home/u/.claude/skills/write-rule/SKILL.md" }),
 			tool(3, "bash", { command: "cat ~/.agents/skills/improve-skill/SKILL.md | head" }),
 			tool(4, "Skill", { skill: "plug:learn" }),
 			tool(5, "edit", { path: "/home/u/.agents/skills/browser/SKILL.md" }),
 			tool(6, "bash", { command: "ls ~/.agents/skills/*/SKILL.md" }),
 		]);
-		expect([...used].sort()).toEqual(["build-frontend", "improve-skill", "learn", "write-a-rule"]);
+		expect([...used].sort()).toEqual(["build-frontend", "improve-skill", "learn", "write-rule"]);
 	});
 
 	test("toolMatches handles MCP prefixes", () => {
@@ -309,13 +309,13 @@ describe("find_skill signals", () => {
 		]);
 		const events = [
 			user(1, "make the dashboard card prettier"),
-			tool(4, "read", { path: "/h/.agents/skills/write-a-rule/SKILL.md" }),
+			tool(4, "read", { path: "/h/.agents/skills/write-rule/SKILL.md" }),
 			assistant(8, "done"),
 		];
 		const d = deriveSignals(log, locateWith(pi(events)), ["find_skill"]);
 		const by = Object.fromEntries(d.findings.map((f) => [f.signal + ":" + f.detail.split(" ")[0], f.verdict]));
-		expect(by).toEqual({ "used:build-frontend": "ok", "noise:browser": "wrong", "missed:write-a-rule": "wrong" });
-		expect(d.candidates[0].case.expected).toEqual({ skills: ["build-frontend", "write-a-rule"], rules: [] });
+		expect(by).toEqual({ "used:build-frontend": "ok", "noise:browser": "wrong", "missed:write-rule": "wrong" });
+		expect(d.candidates[0].case.expected).toEqual({ skills: ["build-frontend", "write-rule"], rules: [] });
 	});
 
 	test("a skill whose body the harness loaded is delivered, not noise", () => {
