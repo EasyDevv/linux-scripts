@@ -35,9 +35,11 @@ const touched = existsSync(listPath) ? readFileSync(listPath, "utf8").split("\n"
 rmSync(listPath, { force: true });
 
 const plan = planLint({ cwd: input.cwd ?? process.cwd(), paths: touched });
-const diagnostics = runJobs(plan)
-	.filter(hasFindings)
-	.map((result) => `${result.name} (${result.cwd}): ${result.output || `exit ${result.code}`}`);
+const results = runJobs(plan);
+const diagnostics = [
+	...results.filter((r) => r.killed).map((r) => `${r.name} (${r.cwd}): timed out; nothing it reported is listed`),
+	...results.filter(hasFindings).map((r) => `${r.name} (${r.cwd}): ${r.output || `exit ${r.code}`}`),
+];
 
 if (diagnostics.length === 0 || input.stop_hook_active) process.exit(0);
 const body = diagnostics.join("\n\n");

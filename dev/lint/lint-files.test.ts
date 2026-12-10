@@ -3,13 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
 import {
-	classifyTouchedFiles,
 	findCargoPackageDir,
 	hasFindings,
 	hasPackageTable,
 	isCodeSource,
 	isIgnoredPath,
-	isJsProject,
 	isRustSource,
 	type LintResult,
 	planLint,
@@ -36,48 +34,11 @@ test("code and rust source markers", () => {
 	expect(isCodeSource("/proj/layout.css")).toBe(true);
 	expect(isCodeSource("/proj/data.json")).toBe(false);
 	expect(isCodeSource("/proj/lib.rs")).toBe(false);
+	expect(isCodeSource("/proj/tool.py")).toBe(true);
+	expect(isCodeSource("/proj/run.sh")).toBe(true);
+	expect(isCodeSource("/proj/main.go")).toBe(true);
 	expect(isRustSource("/proj/lib.rs")).toBe(true);
 	expect(isRustSource("/proj/app.ts")).toBe(false);
-});
-
-test("js project markers", () => {
-	const cwd = tempDir();
-	try {
-		expect(isJsProject(cwd)).toBe(false);
-		writeFileSync(join(cwd, "package.json"), "{}");
-		expect(isJsProject(cwd)).toBe(true);
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
-});
-
-test("classify sends code files to dlint and leaves json alone", () => {
-	const cwd = tempDir();
-	try {
-		writeFileSync(join(cwd, "app.ts"), "export {}\n");
-		writeFileSync(join(cwd, "Page.svelte"), "<p>hi</p>\n");
-		writeFileSync(join(cwd, "layout.css"), "p {}\n");
-		writeFileSync(join(cwd, "data.json"), "{}\n");
-		writeFileSync(join(cwd, "lib.rs"), "fn main() {}\n");
-		const classified = classifyTouchedFiles(cwd, ["app.ts", "Page.svelte", "layout.css", "data.json", "lib.rs"]);
-		expect(classified.code.map((p) => p.slice(cwd.length + 1)).sort()).toEqual(["Page.svelte", "app.ts", "layout.css"]);
-		expect(classified.rust.map((p) => p.slice(cwd.length + 1))).toEqual(["lib.rs"]);
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
-});
-
-test("classify skips files outside cwd", () => {
-	const cwd = tempDir();
-	try {
-		writeFileSync(join(cwd, "in.ts"), "export {}\n");
-		const outside = join(cwd, "..", "out.ts");
-		writeFileSync(outside, "export {}\n");
-		const classified = classifyTouchedFiles(cwd, ["in.ts", outside]);
-		expect(classified.code).toEqual([join(cwd, "in.ts")]);
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
 });
 
 test("findCargoPackageDir stops at [package], not workspace", () => {
@@ -110,7 +71,7 @@ test("findCargoPackageDir skips a template crate instead of climbing to the crat
 	}
 });
 
-test("planLint runs dlint --write --quiet per package dir and clippy with CLIPPY_CONF_DIR", () => {
+test("planLint runs one dlint --write --quiet from the repo root, clippy per crate, go vet per module", () => {
 	const root = tempDir();
 	try {
 		const cwd = join(root, "proj");
@@ -118,32 +79,57 @@ test("planLint runs dlint --write --quiet per package dir and clippy with CLIPPY
 		const lintDir = join(root, "lint");
 		mkdirSync(join(client, "src"), { recursive: true });
 		mkdirSync(join(cwd, "src"), { recursive: true });
+		mkdirSync(join(cwd, "tools"), { recursive: true });
 		mkdirSync(lintDir, { recursive: true });
 		writeFileSync(join(cwd, "package.json"), "{}");
 		writeFileSync(join(client, "package.json"), "{}");
 		writeFileSync(join(client, "src", "Page.svelte"), "<p>hi</p>\n");
 		writeFileSync(join(cwd, "src", "app.ts"), "export {}\n");
 		writeFileSync(join(cwd, "src", "lib.rs"), "fn main() {}\n");
+		writeFileSync(join(cwd, "tools", "go.mod"), "module t\n");
+		writeFileSync(join(cwd, "tools", "main.go"), "package main\n");
+		writeFileSync(join(cwd, "notes.json"), "{}\n");
 		writeFileSync(join(cwd, "Cargo.toml"), '[package]\nname = "proj"\nversion = "0.1.0"\n');
 		writeFileSync(join(lintDir, "dlint"), "");
 		writeFileSync(join(lintDir, "clippy-args.json"), '["-W","clippy::all"]\n');
+		const outside = join(root, "elsewhere.ts");
+		writeFileSync(outside, "export {}\n");
 		const plan = planLint({
-			cwd,
-			paths: [join(client, "src", "Page.svelte"), join(cwd, "src", "app.ts"), join(cwd, "src", "lib.rs")],
+			cwd: client,
+			repoRoot: cwd,
+			paths: [
+				join(client, "src", "Page.svelte"),
+				join(cwd, "src", "app.ts"),
+				join(cwd, "src", "lib.rs"),
+				join(cwd, "tools", "main.go"),
+				join(cwd, "notes.json"),
+				outside,
+			],
 			lintDir,
 			scanProject: false,
 		});
 		const dlint = plan.jobs.filter((job) => job.name === "dlint");
 		expect(dlint.map((job) => [job.cwd, job.command, job.args])).toEqual([
-			[client, join(lintDir, "dlint"), ["--write", "--quiet", join("src", "Page.svelte")]],
-			[cwd, join(lintDir, "dlint"), ["--write", "--quiet", join("src", "app.ts")]],
+			[
+				cwd,
+				join(lintDir, "dlint"),
+				[
+					"--write",
+					"--quiet",
+					join("apps", "client", "src", "Page.svelte"),
+					join("src", "app.ts"),
+					join("src", "lib.rs"),
+					join("tools", "main.go"),
+				],
+			],
 		]);
 		const clippy = plan.jobs.find((job) => job.name === "clippy");
-		expect(clippy).toBeDefined();
 		expect(clippy?.command).toBe("env");
 		expect(clippy?.args[0]).toBe(`CLIPPY_CONF_DIR=${lintDir}`);
 		expect(clippy?.args.slice(1)).toEqual(["cargo", "clippy", "--", "-W", "clippy::all"]);
 		expect(clippy?.cwd).toBe(cwd);
+		const vet = plan.jobs.find((job) => job.name === "go-vet");
+		expect([vet?.command, vet?.args, vet?.cwd]).toEqual(["go", ["vet", "./..."], join(cwd, "tools")]);
 		expect(plan.notes).toEqual([]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
@@ -160,9 +146,19 @@ test("planLint scanProject only checks cwd when no touched files", () => {
 		writeFileSync(join(cwd, "package.json"), "{}");
 		writeFileSync(join(cwd, "Cargo.toml"), '[package]\nname = "proj"\nversion = "0.1.0"\n');
 		writeFileSync(join(lintDir, "dlint"), "");
-		const plan = planLint({ cwd, paths: [], lintDir, scanProject: true });
+		// Outside git a scan would walk everything under cwd: no job at all.
+		expect(planLint({ cwd, repoRoot: cwd, paths: [], lintDir, scanProject: true }).jobs).toEqual([]);
+		mkdirSync(join(cwd, ".git"));
+		const plan = planLint({ cwd, repoRoot: cwd, paths: [], lintDir, scanProject: true });
 		expect(plan.jobs[0]?.name).toBe("dlint");
-		expect(plan.jobs[0]?.args).toEqual(["--quiet", "."]);
+		// A scan only checks: no fixes, and no first-run baseline written behind the user's back.
+		expect([plan.jobs[0]?.command, ...(plan.jobs[0]?.args ?? [])]).toEqual([
+			"env",
+			"DLINT_NO_AUTO_BASELINE=1",
+			join(lintDir, "dlint"),
+			"--quiet",
+			".",
+		]);
 		expect(plan.jobs[0]?.cwd).toBe(cwd);
 		expect(plan.jobs[1]?.name).toBe("clippy");
 		expect(plan.jobs[1]?.cwd).toBe(cwd);
@@ -178,7 +174,7 @@ test("planLint notes a missing dlint instead of planning a job", () => {
 		mkdirSync(cwd, { recursive: true });
 		writeFileSync(join(cwd, "package.json"), "{}");
 		writeFileSync(join(cwd, "app.ts"), "export {}\n");
-		const plan = planLint({ cwd, paths: ["app.ts"], lintDir: join(root, "lint"), scanProject: false });
+		const plan = planLint({ cwd, repoRoot: cwd, paths: ["app.ts"], lintDir: join(root, "lint"), scanProject: false });
 		expect(plan.jobs).toEqual([]);
 		expect(plan.notes).toEqual(["dlint: missing lint/dlint"]);
 	} finally {

@@ -1,48 +1,27 @@
 #!/usr/bin/env bun
-// The shared lint runner behind Claude Code's `claude-hook.ts` and pi's `auto-lint` extension: plan `dlint` per
-// package directory and `cargo clippy` per crate for the touched files, run them, and report what remains.
+// The shared lint runner behind Claude Code's `claude-hook.ts` and pi's `auto-lint` extension: one
+// `dlint --write --quiet <files>` for the touched files (dlint finds each file's tool and root through `plan.ts`), plus
+// the crate- and module-wide checks that do not fit dlint's per-file budget: `cargo clippy` per crate, `go vet` per
+// Go module. Run them and report what remains.
 //   lint-files.ts [--scan] [--json] [--cwd dir] [files...]
-//     files    `dlint --write --quiet` them from their package directory and `cargo clippy` their crates
-//     --scan   with no lintable files, check the whole cwd instead (never writes: that would mass-rewrite the tree)
+//     files    touched files inside cwd's repository
+//     --scan   with no touched files, check the whole cwd instead, inside a git repo only (never writes: no fixes,
+//              no first-run baseline)
 //     --json   print `{ notes, results, diagnostics }` for callers that render their own summary; otherwise print the
 //              diagnostics
 //   exit 0 clean, 1 diagnostics remain
-// JSON is left alone: compact JSON keeps what agents read small.
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { classify, findCrate, type Fs, isIgnoredPath, nodeFs, planFiles, repoRootOf } from "./plan.ts";
 
 export const LINT_DIR = import.meta.dir;
 export const DLINT_TIMEOUT_MS = 120_000;
 export const CLIPPY_TIMEOUT_MS = 180_000;
+export const GO_VET_TIMEOUT_MS = 120_000;
 export const MAX_DLINT_FILES = 200;
 
-/** Files `dlint` formats or lints. */
-const CODE_SOURCE = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts", ".svelte", ".css"]);
-const JS_MARKERS = [
-	"package.json",
-	"bun.lock",
-	"bun.lockb",
-	"pnpm-lock.yaml",
-	"yarn.lock",
-	"deno.json",
-	"deno.jsonc",
-	"tsconfig.json",
-	"jsconfig.json",
-];
-const IGNORED_DIR = new Set([
-	"node_modules",
-	"target",
-	"dist",
-	".git",
-	"vendor",
-	".svelte-kit",
-	"build",
-	".output",
-	".wxt",
-]);
-
 export type LintJob = {
-	name: "dlint" | "clippy";
+	name: "dlint" | "clippy" | "go-vet";
 	command: string;
 	args: string[];
 	cwd: string;
@@ -58,29 +37,16 @@ type Exists = (path: string) => boolean;
 type ReadFile = (path: string) => string;
 const readUtf8: ReadFile = (path) => readFileSync(path, "utf8");
 
-export function isIgnoredPath(filePath: string): boolean {
-	return filePath.split(/[\\/]/).some((part) => IGNORED_DIR.has(part));
-}
+export { hasPackageTable, hasTemplatePlaceholder, isIgnoredPath } from "./plan.ts";
 
+/** Files dlint owns in some language. */
 export function isCodeSource(filePath: string): boolean {
-	return CODE_SOURCE.has(extname(filePath).toLowerCase());
+	const lang = classify(filePath, { ...nodeFs, head: () => "" });
+	return lang !== undefined && lang !== "rust";
 }
 
 export function isRustSource(filePath: string): boolean {
-	return extname(filePath).toLowerCase() === ".rs";
-}
-
-export function isJsProject(cwd: string, exists: Exists = existsSync): boolean {
-	return JS_MARKERS.some((name) => exists(join(cwd, name)));
-}
-
-export function hasPackageTable(toml: string): boolean {
-	return /^\[package\]\s*$/m.test(toml);
-}
-
-/** A project-template manifest (`name = "{{CARGO_PACKAGE_NAME}}"`) that cargo cannot parse until generated. */
-export function hasTemplatePlaceholder(toml: string): boolean {
-	return /\{\{[A-Z0-9_]+\}\}/.test(toml);
+	return classify(filePath, { ...nodeFs, head: () => "" }) === "rust";
 }
 
 /** The crate to clippy for `filePath`, or undefined when it has none or sits in a template crate. */
@@ -89,22 +55,7 @@ export function findCargoPackageDir(
 	exists: Exists = existsSync,
 	readFile: ReadFile = readUtf8,
 ): string | undefined {
-	for (let dir = dirname(filePath); ; dir = dirname(dir)) {
-		const manifest = join(dir, "Cargo.toml");
-		if (exists(manifest)) {
-			const toml = readFile(manifest);
-			if (hasPackageTable(toml)) return hasTemplatePlaceholder(toml) ? undefined : dir;
-		}
-		if (dirname(dir) === dir) return undefined;
-	}
-}
-
-/** dlint runs from the nearest package.json directory, where `eslint-suppressions.json` and `.gitignore` live. */
-export function findPackageDir(filePath: string, cwd: string, exists: Exists = existsSync): string {
-	for (let dir = dirname(filePath); ; dir = dirname(dir)) {
-		if (exists(join(dir, "package.json"))) return dir;
-		if (dir === cwd || dirname(dir) === dir) return cwd;
-	}
+	return findCrate(filePath, { exists, readFile, head: () => "" })?.root;
 }
 
 export function readClippyArgs(lintDir: string, readFile: ReadFile = readUtf8, exists: Exists = existsSync): string[] {
@@ -119,33 +70,10 @@ export function readClippyArgs(lintDir: string, readFile: ReadFile = readUtf8, e
 	}
 }
 
-/** Existing code and Rust files under cwd, deduplicated, outside vendor and build trees. */
-export function classifyTouchedFiles(
-	cwd: string,
-	paths: string[],
-	options: { exists?: Exists } = {},
-): { code: string[]; rust: string[] } {
-	const exists = options.exists ?? existsSync;
-	const code: string[] = [];
-	const rust: string[] = [];
-	const seen = new Set<string>();
-	for (const raw of paths) {
-		if (raw.length === 0) continue;
-		const absolute = resolve(cwd, raw);
-		if (seen.has(absolute)) continue;
-		seen.add(absolute);
-		if (isIgnoredPath(absolute) || !exists(absolute)) continue;
-		const rel = relative(cwd, absolute);
-		if (rel === ".." || rel.startsWith(`..${sep}`)) continue;
-		if (isCodeSource(absolute)) code.push(absolute);
-		if (isRustSource(absolute)) rust.push(absolute);
-	}
-	return { code, rust };
-}
-
 /**
- * Touched files get `dlint --write --quiet` per package directory. A project scan (no touched files) only checks:
- * a write over the whole tree would mass-rewrite it.
+ * Touched files inside cwd's repository get one `dlint --write --quiet`, run from the repository root; dlint groups
+ * them by package root itself. A project scan (no touched files) only checks: a write over the whole tree would
+ * mass-rewrite it.
  */
 export function planLint(input: {
 	cwd: string;
@@ -154,56 +82,54 @@ export function planLint(input: {
 	scanProject?: boolean;
 	exists?: Exists;
 	readFile?: ReadFile;
+	repoRoot?: string;
 }): LintPlan {
 	const lintDir = input.lintDir ?? LINT_DIR;
 	const exists = input.exists ?? existsSync;
 	const readFile = input.readFile ?? readUtf8;
-	const classified = classifyTouchedFiles(input.cwd, input.paths, { exists });
+	const fs: Fs = { exists, readFile, head: (path) => (exists(path) ? readFile(path).slice(0, 200) : "") };
+	const root = input.repoRoot ?? repoRootOf(input.cwd);
 	const notes: string[] = [];
 	const jobs: LintJob[] = [];
 	const dlint = join(lintDir, "dlint");
 
-	let codeFiles = classified.code;
-	if (codeFiles.length > MAX_DLINT_FILES) {
-		codeFiles = codeFiles.slice(0, MAX_DLINT_FILES);
+	const inside = input.paths.filter((raw) => {
+		const rel = relative(root, resolve(input.cwd, raw));
+		return raw.length > 0 && rel !== ".." && !rel.startsWith("../") && !isIgnoredPath(resolve(input.cwd, raw));
+	});
+	let files = planFiles({ repoRoot: root, paths: inside.map((p) => resolve(input.cwd, p)), fs }).files;
+	if (files.length > MAX_DLINT_FILES) {
+		files = files.slice(0, MAX_DLINT_FILES);
 		notes.push(`dlint: truncated to ${MAX_DLINT_FILES} files`);
 	}
-	const groups = new Map<string, string[]>();
-	for (const file of codeFiles) {
-		const pkg = findPackageDir(file, input.cwd, exists);
-		groups.set(pkg, [...(groups.get(pkg) ?? []), relative(pkg, file)]);
-	}
-	const scan = groups.size === 0 && input.scanProject === true && isJsProject(input.cwd, exists);
-	if (groups.size > 0 || scan) {
+	// Outside git a scan would walk the whole directory (say, $HOME) until the timeout.
+	const scan = files.length === 0 && input.scanProject === true && exists(join(root, ".git"));
+	if (files.length > 0 || scan) {
 		if (!exists(dlint)) notes.push("dlint: missing lint/dlint");
 		else if (scan) {
-			jobs.push({ name: "dlint", command: dlint, args: ["--quiet", "."], cwd: input.cwd, timeout: DLINT_TIMEOUT_MS });
+			const args = ["DLINT_NO_AUTO_BASELINE=1", dlint, "--quiet", "."];
+			jobs.push({ name: "dlint", command: "env", args, cwd: input.cwd, timeout: DLINT_TIMEOUT_MS });
 		} else {
-			for (const [pkg, files] of groups) {
-				jobs.push({
-					name: "dlint",
-					command: dlint,
-					args: ["--write", "--quiet", ...files],
-					cwd: pkg,
-					timeout: DLINT_TIMEOUT_MS,
-				});
-			}
+			jobs.push({
+				name: "dlint",
+				command: dlint,
+				args: ["--write", "--quiet", ...files.map((f) => relative(root, f.path))],
+				cwd: root,
+				timeout: DLINT_TIMEOUT_MS,
+			});
 		}
 	}
 
-	const clippyDirs = new Set<string>();
-	for (const file of classified.rust) {
-		const pkg = findCargoPackageDir(file, exists, readFile);
-		if (pkg) clippyDirs.add(pkg);
-	}
-	if (clippyDirs.size === 0 && input.scanProject === true && exists(join(input.cwd, "Cargo.toml"))) {
-		clippyDirs.add(input.cwd);
-	}
+	const clippyDirs = new Set(files.flatMap((f) => (f.crate ? [f.crate.root] : [])));
+	if (clippyDirs.size === 0 && scan && exists(join(input.cwd, "Cargo.toml"))) clippyDirs.add(input.cwd);
 	const clippyArgs = readClippyArgs(lintDir, readFile, exists);
 	for (const dir of clippyDirs) {
 		const args = [`CLIPPY_CONF_DIR=${lintDir}`, "cargo", "clippy"];
 		if (clippyArgs.length > 0) args.push("--", ...clippyArgs);
 		jobs.push({ name: "clippy", command: "env", args, cwd: dir, timeout: CLIPPY_TIMEOUT_MS });
+	}
+	for (const dir of new Set(files.flatMap((f) => (f.goModule ? [f.goModule] : [])))) {
+		jobs.push({ name: "go-vet", command: "go", args: ["vet", "./..."], cwd: dir, timeout: GO_VET_TIMEOUT_MS });
 	}
 
 	return { jobs, notes };
@@ -219,16 +145,25 @@ export function hasFindings(result: LintResult): boolean {
 	return result.code !== 0 || (result.name === "clippy" && clippyHasFindings(result.output));
 }
 
+/** GNU timeout's exit code when it had to stop the command. */
+const TIMED_OUT = new Set([124, 137]);
+
+/**
+ * Each job runs under GNU `timeout`, which signals the job's whole process group: a plain spawn timeout would kill
+ * only dlint and leave its formatters writing files. `-k 5` follows up with SIGKILL.
+ */
 export function runJobs(plan: LintPlan): LintResult[] {
 	return plan.jobs.map((job) => {
-		const result = Bun.spawnSync([job.command, ...job.args], {
+		const secs = String(Math.ceil(job.timeout / 1000));
+		const result = Bun.spawnSync(["timeout", "-k", "5", secs, job.command, ...job.args], {
 			cwd: job.cwd,
 			stdout: "pipe",
 			stderr: "pipe",
-			timeout: job.timeout,
+			timeout: job.timeout + 15_000,
 		});
 		const output = [result.stdout.toString(), result.stderr.toString()].filter(Boolean).join("\n").trim();
-		return { name: job.name, cwd: job.cwd, code: result.exitCode ?? 1, killed: result.exitCode === null, output };
+		const killed = result.exitCode === null || TIMED_OUT.has(result.exitCode);
+		return { name: job.name, cwd: job.cwd, code: result.exitCode ?? 1, killed, output };
 	});
 }
 

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# dgate: the whole-repo gate behind every project's `check:all` (dlint ., clippy, go vet, then the project's own
+# check/build/test scripts). The work is in dgate.ts; this wrapper runs it on the Bun the lint package pins.
+set -u
+DIR=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+PROTO_BUN_VERSION=$(sed -n 's/.*"packageManager": *"bun@\([^"]*\)".*/\1/p' "$DIR/package.json")
+export PROTO_BUN_VERSION
+BUN=bun
+[ -x "${PROTO_HOME:-$HOME/.proto}/shims/bun" ] && BUN="${PROTO_HOME:-$HOME/.proto}/shims/bun"
+exec "$BUN" "$DIR/dgate.ts" "$@"

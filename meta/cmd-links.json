@@ -672,7 +672,17 @@
       "ownedPaths": [
         "dev/lint/dlint"
       ],
-      "description": "공유 Prettier 설정의 bun fmt와 ESLint(shadcn 규칙 포함)로 경로를 검사한다. --write는 포맷·안전 수정, --baseline은 eslint-suppressions.json 기준선을 기록한다. JSON은 포맷하지 않는다."
+      "description": "저장소 어디서든 모든 언어(TS/JS/Svelte/CSS·Rust·Python·셸·Go)를 중앙 설정으로 포맷·lint하고 파일 배치를 검사한다. --write는 포맷+안전 수정, --format은 포맷만(Ship), 새 위반만 실패한다(ESLint는 eslint-suppressions.json, 포맷·ruff·shellcheck·배치는 dlint-baseline.json, 첫 실행에 자동 기록). --baseline은 둘 다 다시 기록한다. 도구 실행은 병렬이고, 입력이 그대로인 검사는 ~/.cache/dlint 메모에서 같은 출력을 재생한다(DLINT_CACHE=0으로 끔). 판별은 plan.ts 한 곳. JSON은 포맷하지 않는다."
+    },
+    {
+      "name": "dgate",
+      "mode": "symlink",
+      "category": "dev",
+      "target": "dev/lint/dgate",
+      "ownedPaths": [
+        "dev/lint/dgate"
+      ],
+      "description": "프로젝트 check:all 게이트. dlint . → cargo clippy → go vet → package.json의 check·build·test(없으면 dlint.json의 gate) 순서로 돌리고 첫 실패에서 멈춘다. 스택을 모른다."
     },
     {
       "name": "ts-ssh-guard",
