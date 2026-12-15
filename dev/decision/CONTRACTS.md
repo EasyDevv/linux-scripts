@@ -45,6 +45,13 @@ plugin (`~/.agents/plugins/decision/`), and `decision eval` / `decision audit`. 
   in both directions (an effort change can bust the provider's prompt cache). Subagents and new
   sessions start with an empty context, so the hold never applies to them.
 - The dashboard (Settings › Models) writes the file; every reader re-reads it on change.
+- Optional top-level `slots` (dashboard-owned; the daemon ignores it — `parseTiers` reads only
+  `pi`/`claude`/`route`, and the file on disk is never rewritten by the daemon, so the key is
+  preserved): `{plan: [rung], execute: {cheap: [rung], standard: [rung], frontier: [rung]},
+  review: [rung], smoke: [rung]}` where a rung is `{harness: pi|claude|agy, model, effort}`.
+  A slot is a role, not a model name: the dashboard's planner names a slot per child and the
+  ladder picks the first rung that is neither cooling down nor (for agy) not offered by the
+  account. Absent means the dashboard's built-in defaults (Neon-first plan ladder included).
 
 ## `POST /v1/model_route` (done)
 
