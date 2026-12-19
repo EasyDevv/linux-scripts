@@ -96,6 +96,11 @@ describe("rm_trash", () => {
 		expect(r.notice).toContain("rm → trash-put");
 	});
 
+	test("a ~ path is home, not relative to a /tmp cwd (agy session in /tmp)", () => {
+		expect(pi("rm ~/scratch/junk.txt", "/tmp/probe").args?.command).toBe("trash-put ~/scratch/junk.txt");
+		expect(pi("rm junk.txt", "/tmp/probe").action).toBe("none");
+	});
+
 	test("Claude Code (zshenv function), /tmp only, unknown flags, sudo, command rm, \\rm, git rm stay", () => {
 		expect(guardCall("rm -rf build", HOME, { harness: "claude", cwd: "/home/user/x" }).action).toBe("none");
 		for (const c of [
@@ -111,7 +116,9 @@ describe("rm_trash", () => {
 		])
 			expect(pi(c).action).toBe("none");
 		expect(pi("rm -rf out", "/tmp/claude-1000/s").action).toBe("none");
-		expect(pi("rm -rf out /home/user/keep", "/tmp/claude-1000/s").args?.command).toBe("trash-put -rf out /home/user/keep");
+		expect(pi("rm -rf out /home/user/keep", "/tmp/claude-1000/s").args?.command).toBe(
+			"trash-put -rf out /home/user/keep",
+		);
 	});
 });
 
@@ -195,9 +202,10 @@ describe("wait_loop", () => {
 		expect(r.message).toContain("run_in_background");
 	});
 
-	test("the same loop in the background, under pi, or polling a server is left alone", () => {
+	test("the same loop in the background, under pi or agy, or polling a server is left alone", () => {
 		expect(guardCall(poll, HOME, { harness: "claude", background: true }).action).toBe("none");
 		expect(guardCall(poll, HOME, { harness: "pi" }).action).toBe("none");
+		expect(guardCall(poll, HOME, { harness: "agy" }).action).toBe("none");
 		expect(
 			guardCall("until curl -sf http://127.0.0.1:8080/health; do sleep 3; done", HOME, { harness: "claude" }).action,
 		).toBe("none");
@@ -283,4 +291,11 @@ describe("edit_hint", () => {
 test("tools without a rule are skipped, not denied", () => {
 	const r = guard({ phase: "call", tool: "write", args: { path: "a" } }, HOME);
 	expect(r).toMatchObject({ status: "skipped", action: "none" });
+});
+
+describe("agy", () => {
+	test("rm_trash and quote_glob apply to agy run_command like pi bash", () => {
+		expect(guardCall("rm -rf build", HOME, { harness: "agy", cwd: HOME }).rules).toContain("rm_trash");
+		expect(guardCall("find . -name *.ts", HOME, { harness: "agy" }).rules).toContain("quote_glob");
+	});
 });

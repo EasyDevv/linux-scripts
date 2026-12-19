@@ -50,7 +50,7 @@ sent only `bash` to `/v1/guard`.
   (by `path`, an absolute `find` pattern, or the `cwd`) → deny `wide_search`, same text as the shell rule.
 - `decision/features/guard.test.ts`, `decision/evals/guard.jsonl` (2 cases from this session), `decision/CONTRACTS.md`.
 - `~/.pi/agent/extensions/decision/index.ts`: `GUARDED_CALLS = bash, find, grep` are asked.
-- `~/.agents/rules-routed/decision-harness-parity.md`: pi and Claude must give nearly the same UX.
+- `~/.agents/rules-routed/decision-pi-client.md` (was decision-harness-parity; pi-only since 261219).
 
 ## Check
 

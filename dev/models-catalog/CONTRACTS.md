@@ -13,7 +13,7 @@ A record with no `type` is `chat`. Classifier records are pi-ai `ClassifierModel
 | | read | write |
 | --- | --- | --- |
 | dashboard server (`apps/server/src/models_catalog.rs`) | yes | the only writer (atomic temp file + rename) |
-| decision (`backends.ts`), cc-proxy (`levels.ts`), dashboard `pi_models.rs` (Settings › Models) | yes | never |
+| decision (`backends.ts`), dashboard `pi_models.rs` (Settings › Models) | yes | never |
 | pi | no: keeps its own `~/.pi/agent/models-store.json` | never |
 
 ## How it is filled
@@ -27,4 +27,3 @@ A record with no `type` is `chat`. Classifier records are pi-ai `ClassifierModel
 ## Readers
 
 - decision looks a classifier up here first, then in pi-ai's built-in list (a machine without the file). The default ladder is the newest Jev among the catalog's OpenRouter classifiers; a pinned ladder is used as written. Calls still go through pi-ai with `dev/auth` credentials.
-- cc-proxy reads `thinkingLevelMap.off` here, falling back to pi's store while this file does not exist.

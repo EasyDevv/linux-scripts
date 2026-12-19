@@ -420,6 +420,41 @@ pub fn env_lookup(key: &str) -> Option<String> {
     std::env::var(key).ok()
 }
 
+/// Google AI (Antigravity CLI) accounts: the overlay `GOOGLE_AI_ACCOUNTS` row
+/// (`key=ANTIGRAVITY_HOME` pairs, comma-separated), else the process env. The
+/// credential lives in each account's CLI home; this only lists the accounts.
+pub fn google_ai_accounts(
+    env: &dyn Fn(&str) -> Option<String>,
+    env_file: Option<&Path>,
+) -> Vec<crate::antigravity::Account> {
+    let raw = env_override(env, env_file, &["GOOGLE_AI_ACCOUNTS"]).unwrap_or_default();
+    crate::antigravity::parse_accounts(&raw)
+}
+
+#[cfg(test)]
+mod google_ai_account_tests {
+    use super::*;
+
+    #[test]
+    fn accounts_prefer_the_overlay_row_over_the_process_env() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".env");
+        fs::write(
+            &path,
+            "GOOGLE_AI_ACCOUNTS=\"lemon=/home/easydev/.gemini/antigravity-cli\"\n",
+        )
+        .unwrap();
+        let env = |key: &str| {
+            (key == "GOOGLE_AI_ACCOUNTS").then(|| "work=/home/easydev/other".to_string())
+        };
+        let accounts = google_ai_accounts(&env, Some(&path));
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0].label, "lemon");
+        assert!(google_ai_accounts(&|_| None, Some(&path)).len() == 1);
+        assert!(google_ai_accounts(&|_| None, None).is_empty());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

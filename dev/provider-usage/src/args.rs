@@ -83,6 +83,7 @@ pub fn dispatch(args: &[String]) -> Result<()> {
                     "lithosai".to_string(),
                     "openrouter".to_string(),
                     "claude".to_string(),
+                    "google-ai".to_string(),
                 ]
             } else {
                 vec![target]

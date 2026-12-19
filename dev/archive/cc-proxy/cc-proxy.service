@@ -1,0 +1,12 @@
+[Unit]
+Description=cc-proxy (Claude Code alias routing to other providers)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/easydev/.proto/bin/bun /home/easydev/.local/share/scripts/dev/cc-proxy/main.ts serve
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=default.target

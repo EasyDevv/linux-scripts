@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// The shared lint runner behind Claude Code's `claude-hook.ts` and pi's `auto-lint` extension: one
+// The shared lint runner behind pi's `auto-lint` extension (Claude Code's `claude-hook.ts` is archived): one
 // `dlint --write --quiet <files>` for the touched files (dlint finds each file's tool and root through `plan.ts`), plus
 // the crate- and module-wide checks that do not fit dlint's per-file budget: `cargo clippy` per crate, `go vet` per
 // Go module. Run them and report what remains.
@@ -165,6 +165,14 @@ export function runJobs(plan: LintPlan): LintResult[] {
 		const killed = result.exitCode === null || TIMED_OUT.has(result.exitCode);
 		return { name: job.name, cwd: job.cwd, code: result.exitCode ?? 1, killed, output };
 	});
+}
+
+/** The message every harness hands the model when lint findings remain (pi auto-lint, agy Stop hook). */
+export const REMAINING_FOLLOW_UP_HEADER =
+	"auto-lint remaining: dlint --write (bun fmt/eslint) left diagnostics. Fix the ones you introduced in the listed files; baselined legacy findings of the same rule in a file can be listed with them. Do not spawn subagents. Do not start unrelated work.";
+
+export function remainingFollowUp(diagnostics: string): string {
+	return [REMAINING_FOLLOW_UP_HEADER, diagnostics].join("\n\n");
 }
 
 /** The full output of every job with findings; timeouts are left to the caller's summary. */

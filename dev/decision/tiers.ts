@@ -1,10 +1,11 @@
 /**
- * Capability tiers: two ordered lists the person edits in `~/.config/decision/tiers.json`, one per
- * harness. model_route judges a demand on a fixed 0–3 scale; each harness takes the tier of its own
- * list whose band (from its `minDemand` to the next tier's) holds it, so pi and Claude Code keep
- * their own names and bands. Each list has the four default tiers; one switched off (`enabled:
- * false`) is skipped, its band going to the nearest tier still on (below it, else above). The
- * prompt and the evals never change with the file. `route.holdAboveTokens` is the cache policy every harness shares.
+ * Capability tiers: one ordered list for pi the person edits in `~/.config/decision/tiers.json`.
+ * model_route judges a demand on a fixed 0–3 scale; pi takes the tier of its list whose band (from
+ * its `minDemand` to the next tier's) holds it, so the person keeps their own names and bands. The
+ * list has the four default tiers; one switched off (`enabled: false`) is skipped, its band going
+ * to the nearest tier still on (below it, else above). The prompt and the evals never change with
+ * the file. `route.holdAboveTokens` is the cache policy all harnesses share. The Claude tier list
+ * was removed (261219): a file that still carries a `claude` key parses, and the key is ignored.
  */
 
 import { readFileSync, statSync } from "node:fs";
@@ -15,8 +16,6 @@ export const TIERS_PATH = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".
 
 /** model_route's demand scale: complexity and capability are judged 0–3. */
 export const DEMAND_MAX = 3;
-
-export const CLAUDE_ALIASES = ["haiku", "sonnet", "opus", "fable"] as const;
 
 export interface PiRung {
 	model: string;
@@ -36,14 +35,8 @@ export interface PiTier extends Band {
 	models: PiRung[];
 }
 
-/** Claude Code: an Agent alias. Effort is model_route's (`effort`), not the tier's. */
-export interface ClaudeTier extends Band {
-	model: string;
-}
-
 export interface TiersFile {
 	pi: PiTier[];
-	claude: ClaudeTier[];
 	route: { holdAboveTokens: number };
 }
 
@@ -54,12 +47,6 @@ export const DEFAULT_TIERS: TiersFile = {
 		{ name: "standard", minDemand: 0.5, models: [] },
 		{ name: "high", minDemand: 1.5, models: [] },
 		{ name: "premium", minDemand: 2.5, models: [] },
-	],
-	claude: [
-		{ name: "quick", minDemand: 0, model: "haiku" },
-		{ name: "standard", minDemand: 0.5, model: "sonnet" },
-		{ name: "high", minDemand: 1.5, model: "opus" },
-		{ name: "premium", minDemand: 2.5, model: "opus" },
 	],
 	route: { holdAboveTokens: 30_000 },
 };
@@ -94,7 +81,8 @@ function parseList<T extends Band>(
 			return `${label} ${entry.name}: minDemand must be 0–${DEMAND_MAX}`;
 		if (entry.enabled !== undefined && typeof entry.enabled !== "boolean")
 			return `${label} ${entry.name}: enabled must be true or false`;
-		const band: Band = entry.enabled === false ? { name: entry.name, minDemand, enabled: false } : { name: entry.name, minDemand };
+		const band: Band =
+			entry.enabled === false ? { name: entry.name, minDemand, enabled: false } : { name: entry.name, minDemand };
 		const parsed = item(entry, band);
 		if (typeof parsed === "string") return `${label} ${entry.name}: ${parsed}`;
 		list.push(parsed);
@@ -111,22 +99,12 @@ function piTier(entry: Record<string, unknown>, band: Band): PiTier | string {
 	return { ...band, models: models as PiRung[] };
 }
 
-function claudeTier(entry: Record<string, unknown>, band: Band): ClaudeTier | string {
-	const model = entry.model;
-	if (typeof model !== "string" || !(CLAUDE_ALIASES as readonly string[]).includes(model))
-		return `model must be ${CLAUDE_ALIASES.join(", ")}`;
-	return { ...band, model };
-}
-
-/** Before the split one list held both: `{name, minDemand, pi: [rung], claude: alias|null}`. */
+/** Before the split one list held both: `{name, minDemand, pi: [rung], claude: alias|null}`; the
+ *  `claude` alias is ignored since 261219. */
 function splitLegacy(raw: Record<string, unknown>): Record<string, unknown> {
 	if (!Array.isArray(raw.tiers)) return raw;
 	const tiers = raw.tiers.filter(isRecord);
-	return {
-		...raw,
-		pi: tiers.map((t) => ({ name: t.name, minDemand: t.minDemand, models: t.pi })),
-		claude: tiers.filter((t) => typeof t.claude === "string").map((t) => ({ name: t.name, minDemand: t.minDemand, model: t.claude })),
-	};
+	return { ...raw, pi: tiers.map((t) => ({ name: t.name, minDemand: t.minDemand, models: t.pi })) };
 }
 
 /**
@@ -138,13 +116,10 @@ export function parseTiers(input: unknown): TiersFile | string {
 	const raw = splitLegacy(input);
 	const pi = parseList("pi", raw.pi, piTier);
 	if (typeof pi === "string") return pi;
-	const claude = parseList("claude", raw.claude, claudeTier);
-	if (typeof claude === "string") return claude;
 	const route = isRecord(raw.route) ? raw.route : {};
 	const hold = route.holdAboveTokens;
 	return {
 		pi,
-		claude,
 		route: {
 			holdAboveTokens:
 				typeof hold === "number" && Number.isFinite(hold) && hold >= 0 ? hold : DEFAULT_TIERS.route.holdAboveTokens,

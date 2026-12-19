@@ -5,7 +5,7 @@
  * The dashboard server seeds it once from pi's store and refreshes the providers with a public
  * list (OpenRouter, OpenCode, OpenCode Go); nothing here writes. Reading is plain file I/O,
  * mtime-cached; a bad read keeps the last good view, a missing file is empty. Standard library
- * only: the decision daemon and cc-proxy both import this file.
+ * only: the decision daemon imports this file.
  */
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";

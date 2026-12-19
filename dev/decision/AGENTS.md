@@ -1,7 +1,8 @@
 # decision
 
-Typed routing decisions served over HTTP to two harnesses. This repo is the source of truth; the
-harness-side clients are thin and fail-open.
+Typed routing decisions served over HTTP to two harnesses, pi and agy (Antigravity CLI, 261219).
+Claude Code is no longer used as a daily driver (261219) and its client plugin is archived. This
+repo is the source of truth; the harness-side clients are thin and fail-open.
 
 ## Design intent (user-confirmed 261023)
 
@@ -30,7 +31,7 @@ Settle a design change against these before tuning numbers. Reopen one only on a
   Claude auto mode sent back or refused) is measured like its catches; a rule that costs more than it
   saves is narrowed or removed.
 - **Verified by labelled eval plus session replay.** `decision eval` reports recall, then exact. A
-  reported failure is replayed with `claude -p` (or pi) to check behaviour: was the skill read, did
+  reported failure is replayed with pi (`pi --no-session -p`) to check behaviour: was the skill read, did
   the agent ask instead of act.
 - **Scope: global features only.** Core features serve every harness: `find_skill` (+rules),
   `model_route`, `guard` + `loop`, and `find_tool`. A feature only one app uses moves into that app;
@@ -40,21 +41,26 @@ Settle a design change against these before tuning numbers. Reopen one only on a
 
 | Consumer | Path |
 | --- | --- |
-| pi extension | `~/.pi/agent/extensions/decision/` (`index.ts` hooks, `client.ts`, `config.ts`, `skills.ts`, `route.ts`; `/decision` dialog: `panel.ts`, `panel-model.ts`, `settings.ts`) |
-| Claude Code plugin | `~/.agents/plugins/decision/hooks/` (`register.ts`, `decision.ts`) |
+| shared client core | `~/.local/share/scripts/dev/harness/core/` (`decision-client.ts` = `decisionClient(harness)`, `skills.ts` claims and formatting, `agent-rules.ts`, `guard-path.ts`; pure, `node:*` only, own tests) |
+| pi extension | `~/.pi/agent/extensions/decision/` (`index.ts` hooks, `client.ts` binds core to `pi`, `config.ts`, `route.ts`; `/decision` dialog: `panel.ts`, `panel-model.ts`, `settings.ts`) |
+| agy plugin | `~/.local/share/scripts/dev/harness/agy/` (`hooks.json`, `hooks/*.ts`, `lib/client.ts` binds core to `agy`; contract in CONTRACTS.md › agy client) |
+| Claude Code plugin (archived 261219) | `~/.agents/plugins-archive/decision/hooks/` (not installed) |
 
 - Daemon `decision serve` on `http://127.0.0.1:45130` (`DECISION_URL` overrides), run as the
   `decision.service` systemd user unit. Clients change nothing when the daemon is down, slow, or
   answers `status != "routed"`.
-- `CONTRACTS.md` is the shared contract: change it first, then both clients. `POST /v1/*` shapes,
-  `FeatureResult`, `harness`/`sessionId`, skip reasons.
-- A feature change lands in both clients, including client-only behaviour (commands, status line,
-  context delivery). Check each harness's own limits and test each one (pi `bun test`, Claude
-  `claude plugin test`); where one cannot match, say so in CONTRACTS.md.
-- Tier config lives outside this repo at `~/.config/decision/tiers.json` (`tiers.ts`), one list per
-  harness (`pi` → `models.profiles` ladder, `claude` → catch-all model).
+- `CONTRACTS.md` is the shared contract: change it first, then both clients. `POST /v1/*`
+  shapes, `FeatureResult`, `harness`/`sessionId`, skip reasons.
+- A feature change lands in the pi extension and the agy plugin (`bun test` in each). Where agy's
+  hooks cannot carry it, say so in CONTRACTS.md › agy client. The Claude plugin is archived; leave the
+  daemon's existing `harness: "claude"` paths as they are.
+- Tier config lives outside this repo at `~/.config/decision/tiers.json` (`tiers.ts`), one list for
+  pi (`pi` → `models.profiles` ladder); the Claude tier list was removed 261219 and an old `claude`
+  key is ignored.
 - `decision audit` joins the decision log with the harness transcripts (`PI_CODING_AGENT_DIR` or
   `~/.pi/agent/sessions`, `~/.claude/projects`).
 - Skill exposure is the folder (CONTRACTS.md › find_skill): `.agents/skills-routed/` is find_skill's
   catalog and no harness scans it; `.agents/skills/` holds manual skills the harnesses scan and the
-  catalog ignores. Nothing rewrites frontmatter; the old flag pass is in `archive/skill-flags/`.
+  catalog ignores. Every routed skill carries an authored `disable-model-invocation: true` (261219): agy lists
+  routed folders for `/name` and the flag keeps them out of its model catalog. Nothing rewrites it
+  automatically; the old Claude-era flag pass is in `archive/skill-flags/`.

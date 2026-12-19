@@ -33,19 +33,13 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { describeMissing, resolveMissing } from "./path-resolve.ts";
 import type { FeatureDef, FeatureResult } from "./types.ts";
 import { isRecord, str } from "./types.ts";
 
 export type GuardRule =
-	| "pkill_self"
-	| "quote_glob"
-	| "rm_trash"
-	| "wide_search"
-	| "wait_loop"
-	| "edit_hint"
-	| "path_resolve";
+	"pkill_self" | "quote_glob" | "rm_trash" | "wide_search" | "wait_loop" | "edit_hint" | "path_resolve";
 
 export interface GuardInput {
 	harness?: string;
@@ -313,7 +307,12 @@ export function rmTrash(groups: Word[][], cwd?: string): Splice[] {
 			else paths.push(v);
 		}
 		if (!ok || paths.length === 0) continue;
-		const under = (p: string) => (isAbsolute(p) ? p : resolve(cwd ?? "/", p)).startsWith("/tmp/");
+		// `~` is the shell's, not a relative path: `rm ~/x` with cwd under /tmp still deletes from home.
+		const expand = (p: string) => (p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);
+		const under = (p: string) => {
+			const e = expand(p);
+			return (isAbsolute(e) ? e : resolve(cwd ?? "/", e)).startsWith("/tmp/");
+		};
 		if (paths.every(under)) continue;
 		out.push({ start: cmd.start, end: cmd.end, text: "trash-put" });
 	}
@@ -423,7 +422,9 @@ export interface CallContext {
 
 export function guardCall(command: string, home = homedir(), ctx: CallContext = {}): GuardResult {
 	const groups = simpleCommands(command);
-	if (ctx.harness !== "pi" && ctx.background !== true && waitLoop(groups)) {
+	// Claude Code only: its message points at run_in_background/Monitor. pi has no background mode, and agy
+	// moves a slow run_command to the background by itself (`WaitMsBeforeAsync`).
+	if (ctx.harness === "claude" && ctx.background !== true && waitLoop(groups)) {
 		return result("deny", ["wait_loop"], {
 			message: `${MARKER} Blocked a foreground wait loop: it outlives the 120 s Bash timeout. A background task notifies you when it exits, so end the turn or do other work; to wait on a condition, run the same loop with run_in_background: true or use Monitor.`,
 			notice: "guard: blocked foreground wait loop (use background/Monitor)",
@@ -457,7 +458,9 @@ export function guardCall(command: string, home = homedir(), ctx: CallContext = 
 	if (rt.length > 0) {
 		rules.push("rm_trash");
 		splices.push(...rt);
-		notes.push("ran `rm` as `trash-put`, so it can be restored (`trash-list`, `trash-restore`); delete with `trash-put` directly, `command rm` only for what must not be kept");
+		notes.push(
+			"ran `rm` as `trash-put`, so it can be restored (`trash-list`, `trash-restore`); delete with `trash-put` directly, `command rm` only for what must not be kept",
+		);
 		shown.push("rm → trash-put");
 	}
 	if (rules.length === 0) return result("none", []);

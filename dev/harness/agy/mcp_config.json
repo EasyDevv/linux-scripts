@@ -1,0 +1,8 @@
+{
+	"mcpServers": {
+		"pi-web-access": {
+			"command": "/home/easydev/.pi/agent/node_modules/.bin/pi-web-access-mcp",
+			"args": []
+		}
+	}
+}

@@ -1,0 +1,18 @@
+{
+  "name": "agents-bridge",
+  "skills": [
+    "/home/easydev/.agents/skills",
+    "/home/easydev/.agents/skills-routed/agent-meta",
+    "/home/easydev/.agents/skills-routed/build",
+    "/home/easydev/.agents/skills-routed/git",
+    "/home/easydev/.agents/skills-routed/media",
+    "/home/easydev/.agents/skills-routed/research",
+    "/home/easydev/.agents/skills-routed/system",
+    "/home/easydev/.agents/skills-routed/web",
+    "/home/easydev/.agents/skills-routed/writing",
+    "/home/easydev/.agents/skills-optional/kr-api",
+    "/home/easydev/.agents/skills-optional/research",
+    "/home/easydev/.agents/skills-optional/web",
+    "/home/easydev/.agents/skills-optional/writing"
+  ]
+}

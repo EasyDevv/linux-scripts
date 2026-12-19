@@ -1,7 +1,35 @@
 # decision — feature contracts
 
-Shared by the daemon features, the pi extension (`~/.pi/agent/extensions/decision/`), the Claude Code
-plugin (`~/.agents/plugins/decision/`), and `decision eval` / `decision audit`. Change a contract here first.
+Shared by the daemon features, the pi extension (`~/.pi/agent/extensions/decision/`), the agy
+(Antigravity CLI) plugin (`~/.local/share/scripts/dev/harness/agy/`), both built on the shared client
+core (`~/.local/share/scripts/dev/harness/core/`: response types, `decisionClient(harness)`, claim and
+formatting policy), the Claude Code plugin (archived
+261219: `~/.agents/plugins-archive/decision/`), and `decision eval` / `decision audit`. Change a
+contract here first.
+
+The live clients are pi and agy (261219). A feature lands in both where agy has the hook for it; where
+it cannot, the section says so. The Claude notes below describe what the archived plugin did; they are
+not a to-do list for new work.
+
+### agy client (`harness: "agy"`)
+
+- Hooks, not an extension API: `SessionStart` (always-on rules), `PreInvocation` (`invocationNum` 0:
+  `find_skill` on `lastUserInput` + loop prompt event; later calls: queued notices), `PreToolUse`
+  (`guard` call phase, loop call event), `PostToolUse` (path-touch `find_skill {paths}`, guard result
+  phase), `Stop` (auto-lint). Everything reaches the model as an injected `systemMessage` step in the
+  transcript, or as the tool's `overwriteResult` for a failed call.
+- Tool mapping onto the daemon's names: `run_command {CommandLine}` → `bash {command}`,
+  `read_file {Path}` → `read {path}`, `edit_file {Path, Target, Replacement}` → `edit {path, oldText,
+  newText}`, `write_file {Path, Content}` → `write {path}`. A `rewrite` maps back (`command` →
+  `CommandLine`, `path` → `Path`) through PreToolUse `overwrite`.
+- Routed skills: `plugin.json` lists the `skills-routed` / `skills-optional` folders for `/name`; their
+  `disable-model-invocation: true` keeps them out of the model's catalog. As a backstop PreToolUse denies
+  a read of a routed `SKILL.md` (`read_file`, or a shell command naming one) unless find_skill claimed it
+  this session, the person typed `/<name>`, or find_skill did not answer for the turn (fail-open). pi
+  needs no gate: it never lists routed skills.
+- Cannot: `model_route` (a hook cannot switch the model mid-session), `find_tool` (agy has no deferred
+  tool set), a guard `hint` on a successful result (PostToolUse gets no output; the text waits for the
+  next model call instead), `history` (hooks see only `lastUserInput`).
 
 ## Common
 
@@ -16,7 +44,7 @@ plugin (`~/.agents/plugins/decision/`), and `decision eval` / `decision audit`. 
   `skipped: "<model>: not in catalog"` and the next entry answers; check `skipped` after pinning a model.
 - Every feature result carries `FeatureResult` (`features/types.ts`): `decisionId?`, `status:
   routed | skipped | unavailable`, `reason`, `notes[]`, `backend?`, `calibrated?`, `latencyMs?`.
-- Every body may carry `harness` (`pi` | `claude` | `cli` | `eval`) and `sessionId` (the harness's
+- Every body may carry `harness` (`pi` | `agy` | `claude` | `cli` | `eval`) and `sessionId` (the harness's
   own session id, so `decision audit` can join the log with the transcript).
 - Skips (slash command, acknowledgement, short continuation with history) come from
   `skipReason` in `features/model-route.ts`, so every feature skips the same prompts.
@@ -29,24 +57,26 @@ plugin (`~/.agents/plugins/decision/`), and `decision eval` / `decision audit`. 
 
 ## Tiers (`~/.config/decision/tiers.json`, `tiers.ts`)
 
-- `{pi: [{name, minDemand, enabled?, models: [{model, thinkingLevel?}]}], claude: [{name, minDemand,
-  enabled?, model: haiku|sonnet|opus|fable}], route: {holdAboveTokens}}`. One list per harness, each
-  ordered by `minDemand` with the first at 0 and at least one tier on; names and bands are each
-  list's own. The legacy single list `{tiers: [{name, minDemand, pi, claude}]}` is still read and split.
-  Default, both lists: quick 0 · standard 0.5 · high 1.5 · premium 2.5 (Claude haiku · sonnet · opus · opus).
-- model_route's demand (0–3) picks, in each list, the tier on whose band holds it. `enabled: false`
-  switches a tier off: its band goes to the nearest tier on below it, else the lowest tier on.
+- `{pi: [{name, minDemand, enabled?, models: [{model, thinkingLevel?}]}], route: {holdAboveTokens}}`.
+  One list, ordered by `minDemand` with the first at 0 and at least one tier on; names and bands
+  are its own. Default: quick 0 · standard 0.5 · high 1.5 · premium 2.5. The Claude tier list was
+  removed (261219): a file that still carries a `claude` key, or the legacy single list
+  `{tiers: [{name, minDemand, pi, claude}]}`, parses and the `claude` key/alias is ignored. The
+  daemon never rewrites the file.
+- model_route's demand (0–3) picks the tier on whose band it holds. `enabled: false` switches a tier
+  off: its band goes to the nearest tier on below it, else the lowest tier on.
 - pi reads `pi[].models` as that name's `models.profiles` ladder (a `config.jsonc` profile of the same
   name wins). Claude Code no longer applies `claude[]` to subagents (261111): Agent models are
-  Claude Code's own, and cc-proxy (`~/.local/share/scripts/dev/cc-proxy`) maps an alias to another
-  provider; the dashboard's Lead role still reads `claude[]`. Claude's effort is model_route's
-  `effort`, never a tier's.
+  Claude Code's own (cc-proxy, which mapped an alias to another provider, is archived since 261219 in
+  `~/.local/share/scripts/dev/archive/cc-proxy`). `claude[]` is no longer a tier list the daemon
+  reads (261219); the dashboard's Lead role still reads it. Effort is model_route's `effort`, never
+  a tier's.
 - `route.holdAboveTokens`: past this context size a harness keeps its current model **and effort**
   in both directions (an effort change can bust the provider's prompt cache). Subagents and new
   sessions start with an empty context, so the hold never applies to them.
 - The dashboard (Settings › Models) writes the file; every reader re-reads it on change.
 - Optional top-level `slots` (dashboard-owned; the daemon ignores it — `parseTiers` reads only
-  `pi`/`claude`/`route`, and the file on disk is never rewritten by the daemon, so the key is
+  `pi`/`route`, and the file on disk is never rewritten by the daemon, so the key is
   preserved): `{plan: [rung], execute: {cheap: [rung], standard: [rung], frontier: [rung]},
   review: [rung], smoke: [rung]}` where a rung is `{harness: pi|claude|agy, model, effort}`.
   A slot is a role, not a model name: the dashboard's planner names a slot per child and the
@@ -56,8 +86,9 @@ plugin (`~/.agents/plugins/decision/`), and `decision eval` / `decision audit`. 
 ## `POST /v1/model_route` (done)
 
 - in: `{prompt, history?, cwd?, currentModel?, contextTokens?}`
-- out: `{tier?, tiers?: {pi, claude}, effort?: low|medium|high|xhigh, kind?, demand?}` — `tier` is
-  the asking `harness`'s list (`claude`), else pi's; `effort` is for Claude.
+- out: `{tier?, tiers?: {pi}, effort?: low|medium|high|xhigh, kind?, demand?}` — `tier` is pi's
+  tier list whichever harness asked (the Claude tier list was removed, 261219; `tiers` keeps its
+  object shape with only `pi`); `effort` is for Claude.
 - Client switches (harness-local, no daemon change; the daemon is asked the same way either way):
   - **pi**: `config.jsonc` › `models.route.effort` (default `true`). `false` drops the tier's thinking
     level: a model picked by hand is left alone and the call is not sent at all; `decision/auto` still
@@ -109,7 +140,9 @@ plugin (`~/.agents/plugins/decision/`), and `decision eval` / `decision audit`. 
   with reason `fallback: keyword (Jev unavailable)`. With no path or keyword match the answer stays
   `unavailable`. Clients render fallback entries as name+path lines marked `[fallback]`, never as
   bodies.
-- Exposure is the folder, not a frontmatter flag. `skills-routed/` is scanned by no harness, so a
+- Exposure is the folder plus an authored flag. `skills-routed/` is scanned by pi as no skill folder,
+  and agy (which lists it for `/name`) skips it in the model catalog because every routed `SKILL.md`
+  carries `disable-model-invocation: true` (261219; the catalog ignores the key), so a
   routed skill reaches the model only through this answer: a body, or a hint the model follows by
   reading the `SKILL.md` at `path` (not the Skill tool, which does not know it). `.agents/skills/`
   holds manual skills: the harnesses scan it, their authored `disable-model-invocation: true` keeps
@@ -188,9 +221,10 @@ plugin (`~/.agents/plugins/decision/`), and `decision eval` / `decision audit`. 
   and a path not under `/tmp` → the command word becomes `trash-put`; `sudo`/`command`/`exec rm`, `\rm`,
   `git rm`, `find -exec rm` stay. Claude Code gets it from an `rm` function in `~/.zshenv`, because a hook
   rewrite is not covered by the auto mode review: a rewritten Bash call must be sent again, a rewritten
-  REPL call is refused. `cwd` resolves relative paths),
+  REPL call is refused. `cwd` resolves relative paths; a `~` path is home, never cwd-relative),
   `wide_search` (`find`/`grep -r`/`rg` over `~` or `/` without a depth ≤ 3 → deny; the pi `find`/`grep` tools rooted at `~`, `/` or `/home`, by `path`, an absolute `find` pattern, or the `cwd` → deny), `wait_loop`
-  (not under `harness: pi`, which has no background mode: a foreground `until`/`while` loop with
+  (`harness: claude` only since 261219: pi has no background mode and agy backgrounds a slow
+  `run_command` itself (`WaitMsBeforeAsync`); a foreground `until`/`while` loop with
   `sleep` polling a task output file, `/tasks/` or `*.output|*.out|*.log`, → deny toward
   `run_in_background`/Monitor; the client sends `args.run_in_background: true` for a background
   call, which is never denied), `edit_hint` (where

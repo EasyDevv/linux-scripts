@@ -4,7 +4,7 @@
  * Reading is plain file I/O (mtime-cached, no lock: the tool replaces the file atomically).
  * Writing never happens here. An expired OAuth token is renewed by running `auth refresh`,
  * which takes the file lock, so a rotated refresh token is spent once however many processes ask.
- * Standard library only; cc-proxy and the decision daemon both import this file.
+ * Standard library only; the decision daemon imports this file.
  */
 import { execFile } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
@@ -75,8 +75,12 @@ export class CentralAuth {
 		}
 		if (this.cache?.mtimeMs === mtimeMs) return this.cache.data;
 		try {
-			const doc = JSON.parse(readFileSync(this.path, "utf8")) as { version?: number; credentials?: Record<string, Credential> };
-			if (doc.version !== FORMAT_VERSION) throw new Error(`format version ${String(doc.version)}, expected ${FORMAT_VERSION}`);
+			const doc = JSON.parse(readFileSync(this.path, "utf8")) as {
+				version?: number;
+				credentials?: Record<string, Credential>;
+			};
+			if (doc.version !== FORMAT_VERSION)
+				throw new Error(`format version ${String(doc.version)}, expected ${FORMAT_VERSION}`);
 			this.cache = { mtimeMs, data: doc.credentials ?? {} };
 			this.lastError = undefined;
 			return this.cache.data;
@@ -113,14 +117,22 @@ export class CentralAuth {
 
 	private async refresh(providerId: string): Promise<Credential | undefined> {
 		await new Promise<void>((resolve, reject) => {
-			execFile(this.bin, ["refresh", providerId], { timeout: 30_000, env: { ...process.env, AUTH_FILE: this.path } }, (error, _stdout, stderr) => {
-				if (!error) return resolve();
-				const detail = stderr.trim() || error.message;
-				reject(new Error(/ENOENT/.test(error.message) ? `auth binary not found at ${this.bin}; run dev/auth.sh` : detail));
-			});
+			execFile(
+				this.bin,
+				["refresh", providerId],
+				{ timeout: 30_000, env: { ...process.env, AUTH_FILE: this.path } },
+				(error, _stdout, stderr) => {
+					if (!error) return resolve();
+					const detail = stderr.trim() || error.message;
+					reject(
+						new Error(/ENOENT/.test(error.message) ? `auth binary not found at ${this.bin}; run dev/auth.sh` : detail),
+					);
+				},
+			);
 		});
 		const fresh = this.peek(providerId);
-		if (fresh?.type === "oauth" && fresh.expires <= this.now()) throw new Error(`${providerId}: token still expired after refresh`);
+		if (fresh?.type === "oauth" && fresh.expires <= this.now())
+			throw new Error(`${providerId}: token still expired after refresh`);
 		return fresh;
 	}
 }

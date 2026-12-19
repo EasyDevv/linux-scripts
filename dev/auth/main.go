@@ -1,5 +1,5 @@
 // Command auth is the central credential store for the dev tools: one file, one login CLI.
-// cc-proxy, the decision daemon and the dashboard read the file; only this tool writes it.
+// The decision daemon and the dashboard read the file; only this tool writes it.
 package main
 
 import (

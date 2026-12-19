@@ -2,11 +2,11 @@
  * model_route: which capability tier a prompt deserves.
  *
  * Jev judges the task (kind, complexity, capability deserved, need for deep reasoning); code
- * composes those into a 0–3 demand. Each harness has its own tier list (`tiers.ts`, the person's
- * `tiers.json`); `tier` is the asking harness's tier whose band holds the demand (pi's for anyone
- * else) and `tiers` names both. `effort` is Claude Code's effort for the task, from the reasoning
- * judgement; pi's effort stays on its tier's ladder. Skips run here, not in each harness, so pi and
- * Claude Code skip the same prompts.
+ * composes those into a 0–3 demand. pi's tier list (`tiers.ts`, the person's `tiers.json`) picks
+ * `tier`: the tier whose band holds the demand, whatever harness asked (the Claude tier list was
+ * removed, 261219); `tiers` names it under `pi`. `effort` is model_route's effort for the task, from
+ * the reasoning judgement; pi's effort stays on its tier's ladder. Skips run here, not in each
+ * harness, so every harness skips the same prompts.
  */
 
 import { readFileSync } from "node:fs";
@@ -61,9 +61,9 @@ export interface RouteInput {
 export interface RouteResult extends FeatureResult {
 	decisionId?: string;
 	status: "routed" | "skipped" | "unavailable";
-	/** The asking harness's tier (pi's when it is neither). */
+	/** pi's tier for the demand. */
 	tier?: Tier;
-	tiers?: { pi: Tier; claude: Tier };
+	tiers?: { pi: Tier };
 	effort?: Effort;
 	kind?: string;
 	demand?: number;
@@ -116,7 +116,7 @@ function floorOf(name: string): number {
 	return DEFAULT_TIERS.pi.find((t) => t.name === name)?.minDemand ?? 0;
 }
 
-/** Claude's effort: deep reasoning buys high (xhigh in the top band), a light task low. */
+/** model_route's effort: deep reasoning buys high (xhigh in the top band), a light task low. */
 function effortOf(reasoning: number, demand: number, c: RoutePrompt["compose"]): Effort {
 	if (reasoning >= c.reasoningHigh) return demand >= DEFAULT_TIERS.pi[3].minDemand ? "xhigh" : "high";
 	if (reasoning <= c.reasoningLow) return "low";
@@ -127,7 +127,6 @@ export function compose(
 	answers: Record<string, ClassifierAnswer>,
 	prompt: RoutePrompt,
 	file: TiersFile = DEFAULT_TIERS,
-	harness?: string,
 ): Pick<RouteResult, "tier" | "tiers" | "effort" | "kind" | "demand" | "reason" | "notes"> {
 	const c = prompt.compose;
 	const kindAnswer = answers.task_kind;
@@ -155,8 +154,8 @@ export function compose(
 		notes.push(`low kind confidence ${kindConfidence.toFixed(2)} → demand ${LOW_CONFIDENCE_DEMAND}`);
 		demand = LOW_CONFIDENCE_DEMAND;
 	}
-	const tiers = { pi: tierFor(demand, file.pi).name, claude: tierFor(demand, file.claude).name };
-	const tier = harness === "claude" ? tiers.claude : tiers.pi;
+	const tiers = { pi: tierFor(demand, file.pi).name };
+	const tier = tiers.pi;
 	const effort = effortOf(reasoning, demand, c);
 	const reason = `${kind} · complexity ${complexity.toFixed(2)}/3 · capability ${capability.toFixed(2)}/3 · reasoning ${reasoning.toFixed(2)} → ${tier}`;
 	return { tier, tiers, effort, kind, demand: Math.round(demand * 100) / 100, reason, notes };
@@ -182,7 +181,7 @@ export async function routeModel(
 	return {
 		decisionId: decision.decisionId,
 		status: "routed",
-		...compose(decision.answers, prompt, tiers(), input.harness),
+		...compose(decision.answers, prompt, tiers()),
 		backend: decision.backend,
 		calibrated: decision.calibrated,
 		latencyMs: decision.latencyMs,

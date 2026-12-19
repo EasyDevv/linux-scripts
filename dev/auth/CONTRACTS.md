@@ -25,7 +25,7 @@ Outside every repository. Independent of pi's `~/.pi/agent/auth.json`: nothing i
 | | read | write | refresh OAuth |
 | --- | --- | --- | --- |
 | Go `auth` CLI | yes | yes (flock on `credentials.json.lock`, temp file + rename) | yes |
-| cc-proxy, decision (`client/central-auth.ts`) | yes (mtime cache, no lock) | never | by running `auth refresh <id>` |
+| decision (`client/central-auth.ts`) | yes (mtime cache, no lock) | never | by running `auth refresh <id>` |
 | dashboard server (`central_auth.rs`) | provider ids + types only | never | never |
 
 The file is replaced atomically, so a reader without the lock always sees a complete document.
@@ -39,7 +39,6 @@ No environment override. The file is the one source; `import --from-env-file` co
 
 ## Consumers
 
-- cc-proxy `upstreams.ts` → `credentialFor`, `loggedIn`.
 - decision `auth.ts` → `CentralAuthStore` (pi-ai `CredentialStore`, read-only), `/health` `keyOrigin`, `authProblem`.
 - dashboard `GET /api/pi/models?auth=central` (Settings › Models). The projects composer runs pi itself and keeps pi's `auth.json` (`?auth` omitted).
 - The dashboard never reads secrets. It still lists xAI and Anthropic models: it reads pi's public remote catalog (`pi.dev`), which needs no key; see `../models-catalog/CONTRACTS.md`.

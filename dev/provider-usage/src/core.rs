@@ -1,9 +1,10 @@
 use anyhow::Result;
 use serde::Serialize;
 
+use crate::antigravity;
 use crate::auth::{self, cache_key};
 use crate::cache::{
-    CacheFile, DaySpend, FileStore, ProviderSnapshot, ProviderState, Store, DEFAULT_CACHE_PATH,
+    CacheFile, FileStore, ProviderSnapshot, ProviderState, Store, DEFAULT_CACHE_PATH,
 };
 use crate::claude;
 use crate::commandcode;
@@ -66,6 +67,12 @@ impl Clock for SystemClock {
 pub trait Probes {
     fn cache_key(&self, provider: &str) -> String;
     fn probe(&self, provider: &str, now: i64) -> ProbeOutcome;
+
+    /// One probe can cover several cache keys (Google AI has one snapshot per
+    /// configured account). The rest ride back here after the primary outcome.
+    fn extra_outcomes(&self, _provider: &str) -> Vec<ProbeOutcome> {
+        Vec::new()
+    }
 
     /// Spend one usage-limit reset. Providers without a redeemable reset bail.
     fn redeem(&self, provider: &str, _grant: &str) -> Result<RedeemOutcome> {
@@ -187,13 +194,18 @@ impl<C: Clock, S: Store, P: Probes> UsageCore<C, S, P> {
         });
         let mut cache = self.store.load()?;
         let mut answers = Vec::with_capacity(jobs.len());
-        for ((provider, model), outcome) in jobs.into_iter().zip(outcomes) {
+        for ((provider, model), outcome) in jobs.iter().zip(outcomes) {
             let (key, mut snapshot) = outcome_snapshot(now, outcome);
             keep_spend_days(&cache, &key, &mut snapshot);
             cache.providers.insert(key, snapshot.clone());
             answers.push(RemainingAnswer::from_snapshot(
-                &model, &provider, &snapshot, false,
+                model, provider, &snapshot, false,
             ));
+            for extra in probes.extra_outcomes(provider) {
+                let (key, mut snapshot) = outcome_snapshot(now, extra);
+                keep_spend_days(&cache, &key, &mut snapshot);
+                cache.providers.insert(key, snapshot);
+            }
         }
         self.store.save(&cache)?;
         Ok(answers)
@@ -253,10 +265,16 @@ impl<C: Clock, S: Store, P: Probes> UsageCore<C, S, P> {
 
     fn probe_provider(&self, provider: &str, now: i64) -> Result<ProviderSnapshot> {
         let outcome = self.probes.probe(provider, now);
+        let extras = self.probes.extra_outcomes(provider);
         let mut cache = self.store.load()?;
         let (key, mut snapshot) = outcome_snapshot(now, outcome);
         keep_spend_days(&cache, &key, &mut snapshot);
         cache.providers.insert(key, snapshot.clone());
+        for extra in extras {
+            let (key, mut snapshot) = outcome_snapshot(now, extra);
+            keep_spend_days(&cache, &key, &mut snapshot);
+            cache.providers.insert(key, snapshot);
+        }
         self.store.save(&cache)?;
         Ok(snapshot)
     }
@@ -362,6 +380,8 @@ pub struct LiveProbes<H> {
     pub openrouter_management_key: Option<String>,
     pub claude_cookie: Option<String>,
     pub claude_base: String,
+    pub google_ai: Vec<antigravity::Account>,
+    google_ai_extra: std::sync::Mutex<Vec<ProbeOutcome>>,
 }
 
 impl LiveProbes<ReqwestHttp> {
@@ -382,6 +402,8 @@ impl LiveProbes<ReqwestHttp> {
             openrouter_management_key: auth::openrouter_management_key(&auth::env_lookup, None),
             claude_cookie: auth::claude_cookie(&auth::env_lookup, None),
             claude_base: DEFAULT_CLAUDE_BASE.to_string(),
+            google_ai: auth::google_ai_accounts(&auth::env_lookup, None),
+            google_ai_extra: std::sync::Mutex::new(Vec::new()),
         })
     }
 }
@@ -412,8 +434,25 @@ impl<H: Http> Probes for LiveProbes<H> {
             "lithosai" => lithosai::cache_key(self.lithosai_cookie.as_deref()),
             "openrouter" => openrouter::cache_key(self.openrouter_key.as_deref()),
             "claude" => cache_key(provider, self.claude_cookie.as_deref()),
+            "google-ai" => self
+                .google_ai
+                .first()
+                .map(antigravity::cache_key)
+                .unwrap_or_else(|| cache_key(provider, None)),
             other => cache_key(other, None),
         }
+    }
+
+    fn extra_outcomes(&self, provider: &str) -> Vec<ProbeOutcome> {
+        if provider != "google-ai" {
+            return Vec::new();
+        }
+        std::mem::take(
+            &mut *self
+                .google_ai_extra
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        )
     }
 
     fn redeem(&self, provider: &str, grant: &str) -> Result<RedeemOutcome> {
@@ -603,6 +642,24 @@ impl<H: Http> Probes for LiveProbes<H> {
                 now,
             ),
             "claude" => claude::probe(&self.http, self.claude_cookie.as_deref(), &self.claude_base),
+            "google-ai" => {
+                // Every configured account is probed on one refresh; the cache
+                // keeps one snapshot per account key. Without accounts the
+                // first outcome is `config`.
+                match self.google_ai.first() {
+                    Some(_) => {
+                        let mut outcomes: Vec<ProbeOutcome> =
+                            self.google_ai.iter().map(antigravity::probe).collect();
+                        let first = outcomes.remove(0);
+                        *self
+                            .google_ai_extra
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner()) = outcomes;
+                        first
+                    }
+                    None => ProbeOutcome::unknown(self.cache_key(provider), Some("config".into())),
+                }
+            }
             _ => ProbeOutcome {
                 plan: None,
                 cache_key: self.cache_key(provider),
@@ -626,7 +683,7 @@ pub fn default_store(path: Option<&str>) -> FileStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cache::{MemoryStore, ResetTicket};
+    use crate::cache::{DaySpend, MemoryStore, ResetTicket};
     use crate::policy::NEGATIVE_CAP_SECS;
     use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
