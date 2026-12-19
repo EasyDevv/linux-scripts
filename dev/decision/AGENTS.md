@@ -40,7 +40,7 @@ Settle a design change against these before tuning numbers. Reopen one only on a
 
 | Consumer | Path |
 | --- | --- |
-| pi extension | `~/.pi/agent/extensions/decision/` (`index.ts` hooks, `client.ts`, `config.ts`, `skills.ts`, `route.ts`) |
+| pi extension | `~/.pi/agent/extensions/decision/` (`index.ts` hooks, `client.ts`, `config.ts`, `skills.ts`, `route.ts`; `/decision` dialog: `panel.ts`, `panel-model.ts`, `settings.ts`) |
 | Claude Code plugin | `~/.agents/plugins/decision/hooks/` (`register.ts`, `decision.ts`) |
 
 - Daemon `decision serve` on `http://127.0.0.1:45130` (`DECISION_URL` overrides), run as the

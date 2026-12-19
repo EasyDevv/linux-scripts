@@ -58,6 +58,17 @@ plugin (`~/.agents/plugins/decision/`), and `decision eval` / `decision audit`. 
 - in: `{prompt, history?, cwd?, currentModel?, contextTokens?}`
 - out: `{tier?, tiers?: {pi, claude}, effort?: low|medium|high|xhigh, kind?, demand?}` — `tier` is
   the asking `harness`'s list (`claude`), else pi's; `effort` is for Claude.
+- Client switches (harness-local, no daemon change; the daemon is asked the same way either way):
+  - **pi**: `config.jsonc` › `models.route.effort` (default `true`). `false` drops the tier's thinking
+    level: a model picked by hand is left alone and the call is not sent at all; `decision/auto` still
+    follows the tier's model and keeps the session's current level. The `/decision` dialog
+    (`extensions/decision/panel.ts`, `settings.ts`) flips this and each other feature switch
+    (`models.route.enabled`, `workloads.decision.{findSkill,findTool,loop,guard}`) and writes the
+    key back to `config.jsonc` with its comments kept. `/decision status|why|on|off` still work, and
+    without a terminal a bare `/decision` prints status.
+  - **Claude Code**: no counterpart for `effort`: the plugin reads only `tier`/`kind` from this answer
+    and never applies `effort`, so there is nothing to switch. Its switches are `loop` and `guard` in
+    `~/.config/decision/claude.json`, edited by hand; the plugin has no settings dialog yet.
 
 ## `POST /v1/find_skill`
 
