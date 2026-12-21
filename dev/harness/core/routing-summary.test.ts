@@ -57,8 +57,15 @@ function fixture(generatedAt = NOW - 60): RoutingSummary {
 				id: "code_review",
 				effort: { min: "medium", max: "xhigh" },
 				status: "escalated",
-				runsAs: "coding_hard",
+				runsAs: "@main",
 				routes: [{ harness: "pi", model: "x/y", effort: "xhigh", tier: "prepaid" }],
+			},
+			{
+				id: "deep_coding",
+				effort: { min: "medium", max: "xhigh" },
+				status: "escalated",
+				runsAs: "coding",
+				routes: [{ harness: "pi", model: "z/w", effort: "high", tier: "prepaid" }],
 			},
 		],
 		benchmarks: {},
@@ -82,7 +89,8 @@ describe("formatSummary", () => {
 			"- coding low..high: agy gemini-helium high [harvest +42%] > agy gemini-4-neon high [sub_known] > pi opencode-go/deepseek-v4.1-flash high [sub_unknown]",
 		);
 		expect(lines).toContain("- image low..high (EXHAUSTED)");
-		expect(lines).toContain("- code_review medium..xhigh (escalates to coding_hard): pi x/y xhigh [prepaid]");
+		expect(lines).toContain("- code_review medium..xhigh (falls back to main): pi x/y xhigh [prepaid]");
+		expect(lines).toContain("- deep_coding medium..xhigh (escalates to coding): pi z/w high [prepaid]");
 		expect(lines.at(-1)).toBe("Delegate: dash delegate --role <id> [--effort <e>] TASK");
 		expect(text).not.toContain("never-shown");
 		expect(text).not.toContain("fourth-route");

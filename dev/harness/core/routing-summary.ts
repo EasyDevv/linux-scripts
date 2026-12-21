@@ -23,7 +23,6 @@ export interface SummaryRoute {
 export interface SummaryEntry {
 	id?: string;
 	effort?: { min?: string; max?: string };
-	escalation?: string;
 	status?: string;
 	runsAs?: string;
 	routes?: SummaryRoute[];
@@ -113,8 +112,10 @@ function roleLine(role: SummaryEntry): string {
 	const max = str(role.effort?.max);
 	const range = min || max ? ` ${min ?? ""}..${max ?? ""}` : "";
 	let status = "";
-	if (role.status === "escalated") status = ` (escalates to ${str(role.runsAs) ?? str(role.escalation) ?? "?"})`;
-	else if (role.status === "exhausted") status = " (EXHAUSTED)";
+	if (role.status === "escalated") {
+		const runsAs = str(role.runsAs);
+		status = runsAs === "@main" ? " (falls back to main)" : ` (escalates to ${runsAs ?? "?"})`;
+	} else if (role.status === "exhausted") status = " (EXHAUSTED)";
 	const routes = routesOf(role, ROUTES_PER_ROLE, "[", "]");
 	return `- ${str(role.id) ?? "?"}${range}${status}${routes.length > 0 ? `: ${routes.join(" > ")}` : ""}`;
 }

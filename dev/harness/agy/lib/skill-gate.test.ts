@@ -35,6 +35,7 @@ describe("routedSkillOf", () => {
 		const opt = skill(join(home, ".agents", "skills-optional", "web", "site-to-design"));
 		const own = skill(join(repo, ".agents", "skills-routed", "build-providers"));
 		const manual = skill(join(home, ".agents", "skills", "eli5"));
+		const crew = skill(join(home, ".agents", "skills-crew", "interrogate"));
 		mkdirSync(join(repo, ".agents", "skills-routed", "web"), { recursive: true });
 		symlinkSync(
 			join(home, ".agents", "skills-optional", "web", "site-to-design"),
@@ -45,6 +46,7 @@ describe("routedSkillOf", () => {
 		expect(routedSkillOf(own, repo, home)).toBe("build-providers");
 		expect(routedSkillOf(".agents/skills-routed/web/site-to-design/SKILL.md", repo, home)).toBe("site-to-design");
 		expect(routedSkillOf(manual, repo, home)).toBeUndefined();
+		expect(routedSkillOf(crew, repo, home)).toBeUndefined();
 		expect(
 			routedSkillOf(join(home, ".agents", "skills-routed", "writing", "write-plan", "references", "a.md"), repo, home),
 		).toBeUndefined();

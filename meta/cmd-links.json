@@ -713,6 +713,18 @@
       "category": "dev",
       "target": "dev/dash.sh",
       "description": "대시보드 라우팅 CLI: 역할 순위(dash roles)·위임(dash delegate)·쿨다운, 서버가 꺼져 있으면 dashboard --routing 으로 폴백한다."
+    },
+    {
+      "name": "idlewatch",
+      "mode": "wrapper",
+      "category": "display",
+      "target": "display/idlewatch/idlewatch.sh",
+      "ownedPaths": [
+        "display/idlewatch/idlewatch.c",
+        "display/idlewatch/idlewatch.sh"
+      ],
+      "reason": "Builds idlewatch.c on demand into ~/.cache/idlewatch and runs it.",
+      "description": "Wayland(ext-idle-notify v2)에서 키보드·마우스 입력이 멈춘 시각과 다시 시작된 시각을 한 줄씩 출력한다."
     }
   ]
 }
