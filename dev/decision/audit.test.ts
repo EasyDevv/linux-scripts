@@ -63,7 +63,7 @@ describe("log parsing", () => {
 				JSON.stringify({
 					ts: at(0),
 					type: "decide",
-					feature: "model_route",
+					feature: "find_skill",
 					harness: "pi",
 					status: "ok",
 					costUsd: 0.01,
@@ -72,8 +72,8 @@ describe("log parsing", () => {
 					backend: "jev",
 					decisionId: "d1",
 				}),
-				JSON.stringify(result(1, { feature: "model_route", decisionId: "d1", tier: "quick", currentModel: "a/b" })),
-				JSON.stringify({ ts: at(2), type: "outcome", decisionId: "d1", signal: "applied", detail: { tier: "quick" } }),
+				JSON.stringify(result(1, { feature: "find_skill", decisionId: "d1", skills: [] })),
+				JSON.stringify({ ts: at(2), type: "outcome", decisionId: "d1", signal: "injected", detail: {} }),
 				JSON.stringify({ ts: "2020-01-01T00:00:00Z", type: "result", feature: "x" }),
 				"not json",
 				"",
@@ -82,12 +82,11 @@ describe("log parsing", () => {
 		);
 		expect(data.decides).toHaveLength(1);
 		expect(data.results[0]).toMatchObject({
-			feature: "model_route",
+			feature: "find_skill",
 			decisionId: "d1",
 			sessionId: "S1",
-			currentModel: "a/b",
 		});
-		expect(data.outcomes[0]).toMatchObject({ feature: "model_route", signal: "applied" });
+		expect(data.outcomes[0]).toMatchObject({ feature: "find_skill", signal: "injected" });
 	});
 
 	test("parseSince reads relative windows and dates", () => {
@@ -223,76 +222,6 @@ describe("building blocks", () => {
 	});
 });
 
-describe("model_route signals", () => {
-	const base = [
-		change(0, "m/start"),
-		change(2, "m/flash"),
-		route(3, "d1", "m/flash"),
-		user(3.1, "refactor the parser module to split lexing out"),
-	];
-
-	test("a quiet turn is ok and yields no candidate", () => {
-		const log = logOf([result(2.5, { feature: "model_route", decisionId: "d1", tier: "standard" })]);
-		const d = deriveSignals(log, locateWith(pi([...base, assistant(5, "a".repeat(900)), tool(6, "read", {})])), [
-			"model_route",
-		]);
-		expect(d.judged).toEqual([expect.objectContaining({ joined: true, wrong: false })]);
-		expect(d.findings).toEqual([]);
-		expect(d.candidates).toEqual([]);
-	});
-
-	test("manual change after the route, a repeat, and premium for a short answer", () => {
-		const log = logOf([
-			result(2.5, { feature: "model_route", decisionId: "d1", tier: "premium", currentModel: "m/start" }),
-		]);
-		const events = [
-			...base,
-			assistant(5, "Done."),
-			change(6, "m/big"),
-			user(40, "refactor the parser module to split lexing out!"),
-		];
-		const d = deriveSignals(log, locateWith(pi(events)), ["model_route"]);
-		expect(d.findings.map((f) => f.signal).sort()).toEqual(["manual_model_change", "premium_short", "repeat_request"]);
-		expect(d.candidates).toHaveLength(1);
-		expect(d.candidates[0].case).toMatchObject({
-			input: { prompt: "refactor the parser module to split lexing out", cwd: "/work", currentModel: "m/start" },
-			expected: "high",
-			source: "S1",
-		});
-		expect(d.candidates[0].case.note).toContain("premium_short");
-	});
-
-	test("premium with tool use is not a short answer; an unlabelled wrong case gets a null label", () => {
-		const log = logOf([result(2.5, { feature: "model_route", decisionId: "d1", tier: "premium" })]);
-		const events = [...base, assistant(5, "ok"), tool(5, "bash", {}), change(7, "m/other")];
-		const d = deriveSignals(log, locateWith(pi(events)), ["model_route"]);
-		expect(d.findings.map((f) => f.signal)).toEqual(["manual_model_change"]);
-		expect(d.candidates[0].case.expected).toBeNull();
-		expect(d.candidates[0].case.note).toContain("label needed");
-	});
-
-	test("a decision with no transcript is counted as unjoined, with no verdict", () => {
-		const log = logOf([result(2.5, { feature: "model_route", decisionId: "d1", tier: "quick" })]);
-		const d = deriveSignals(log, locateWith(undefined), ["model_route"]);
-		expect(d.judged).toEqual([expect.objectContaining({ joined: false, wrong: false })]);
-	});
-
-	test("claude decisions join by time and use model switches synthesized from the assistant", () => {
-		const events = [
-			user(0, "explain the build"),
-			{ ...assistant(2, "claude-a answer"), model: "claude-a" } as TEvent,
-			change(10, "claude-b"),
-			user(30, "next thing"),
-		];
-		const log = logOf([
-			result(0.5, { feature: "model_route", decisionId: "c1", tier: "quick", harness: "claude", sessionId: "S2" }),
-		]);
-		const t: Transcript = { harness: "claude", sessionId: "S2", events };
-		const d = deriveSignals(log, locateWith(t), ["model_route"]);
-		expect(d.findings.map((f) => f.signal)).toEqual(["manual_model_change"]);
-	});
-});
-
 describe("find_skill signals", () => {
 	test("recommended and used, noise, and missed", () => {
 		const log = logOf([
@@ -364,7 +293,6 @@ describe("find_tool signals", () => {
 		expect(d.candidates[0].case.expected).toEqual(["find_symbol"]);
 		expect(d.candidates[0].case.input).toMatchObject({ userRequest: "look up the symbol" });
 	});
-
 });
 
 describe("efficiency, tally, and report", () => {
@@ -372,7 +300,7 @@ describe("efficiency, tally, and report", () => {
 		{
 			ts: at(0),
 			type: "decide",
-			feature: "model_route",
+			feature: "find_skill",
 			harness: "pi",
 			status: "ok",
 			costUsd: 0.01,
@@ -383,7 +311,7 @@ describe("efficiency, tally, and report", () => {
 		{
 			ts: at(1),
 			type: "decide",
-			feature: "model_route",
+			feature: "find_skill",
 			harness: "pi",
 			status: "ok",
 			costUsd: 0,
@@ -394,22 +322,22 @@ describe("efficiency, tally, and report", () => {
 		{
 			ts: at(2),
 			type: "decide",
-			feature: "model_route",
+			feature: "find_skill",
 			harness: "pi",
 			status: "ok",
 			costUsd: 0,
 			latencyMs: 0,
 			cached: true,
 		},
-		result(0, { feature: "model_route", tier: "quick" }),
-		result(1, { feature: "model_route", status: "skipped" }),
-		result(2, { feature: "model_route", status: "unavailable" }),
+		result(0, { feature: "find_skill" }),
+		result(1, { feature: "find_skill", status: "skipped" }),
+		result(2, { feature: "find_skill", status: "unavailable" }),
 	]);
 
 	test("per feature and harness: counts, cost, latency percentiles, cache exclusion", () => {
 		const [row] = efficiency(log);
 		expect(row).toMatchObject({
-			feature: "model_route",
+			feature: "find_skill",
 			harness: "pi",
 			decisions: 3,
 			routed: 1,
@@ -425,9 +353,9 @@ describe("efficiency, tally, and report", () => {
 
 	test("tally and render include joined counts and the candidates note", () => {
 		const derived = deriveSignals(
-			logOf([result(2.5, { feature: "model_route", decisionId: "d1", tier: "premium" })]),
-			locateWith(pi([user(3, "q"), assistant(4, "short"), change(5, "m/x")])),
-			["model_route"],
+			logOf([result(1, { feature: "find_skill", decisionId: "s1", skills: [{ name: "browser" }], rules: [] })]),
+			locateWith(pi([user(1, "open the browser thing"), assistant(4, "done")])),
+			["find_skill"],
 		);
 		const rows = tally(derived);
 		expect(rows[0]).toMatchObject({ decisions: 1, joined: 1, wrong: 1 });
@@ -439,10 +367,10 @@ describe("efficiency, tally, and report", () => {
 			efficiency: efficiency(log),
 			signals: rows,
 			wrong: derived.findings.filter((f) => f.verdict === "wrong"),
-			candidates: [{ feature: "model_route", count: 1, path: "candidates/model_route.jsonl" }],
+			candidates: [{ feature: "find_skill", count: 1, path: "candidates/find_skill.jsonl" }],
 		});
 		expect(md).toContain("## Efficiency");
-		expect(md).toContain("premium_short");
+		expect(md).toContain("recommended, never used");
 		expect(md).toContain("Move a line into `evals/");
 	});
 });
@@ -455,11 +383,11 @@ describe("files", () => {
 	afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 	test("candidates are appended once per source and input", () => {
-		const c = { feature: "model_route", case: { input: { prompt: "p" }, expected: null, source: "S1", note: "n" } };
+		const c = { feature: "find_skill", case: { input: { prompt: "p" }, expected: null, source: "S1", note: "n" } };
 		expect(writeCandidates([c, c], dir)[0].count).toBe(1);
 		expect(writeCandidates([c], dir)[0].count).toBe(0);
 		writeCandidates([{ ...c, case: { ...c.case, source: "S2" } }], dir);
-		const lines = readFileSync(join(dir, "model_route.jsonl"), "utf8").trim().split("\n");
+		const lines = readFileSync(join(dir, "find_skill.jsonl"), "utf8").trim().split("\n");
 		expect(lines).toHaveLength(2);
 		expect(JSON.parse(lines[0])).toEqual(c.case);
 	});
@@ -471,8 +399,15 @@ describe("files", () => {
 		Bun.write(
 			join(logDir, `log-${stamp}.jsonl`),
 			[
-				result(2.5, { feature: "model_route", decisionId: "d1", tier: "premium" }),
-				result(2.6, { feature: "model_route", decisionId: "d2", tier: "quick", harness: "cli", sessionId: undefined }),
+				result(2.5, { feature: "find_skill", decisionId: "d1", skills: [{ name: "browser" }], rules: [] }),
+				result(2.6, {
+					feature: "find_skill",
+					decisionId: "d2",
+					skills: [],
+					rules: [],
+					harness: "cli",
+					sessionId: undefined,
+				}),
 			]
 				.map((l) => JSON.stringify(l))
 				.join("\n"),
@@ -490,7 +425,7 @@ describe("files", () => {
 			});
 		const piOnly = run("pi");
 		expect(piOnly.report.efficiency).toHaveLength(1);
-		expect(piOnly.report.candidates[0]).toMatchObject({ feature: "model_route", count: 1 });
+		expect(piOnly.report.candidates[0]).toMatchObject({ feature: "find_skill", count: 1 });
 		expect(readFileSync(piOnly.file as string, "utf8")).toContain("decision audit");
 		expect(run("all").report.efficiency).toHaveLength(2);
 	});
@@ -515,7 +450,7 @@ describe("masking", () => {
 	});
 
 	test("plain paths and prose are left alone", () => {
-		const text = "edit /home/user/projects/decision/features/model-route.ts and run bun test";
+		const text = "edit /home/user/projects/decision/features/find-skill.ts and run bun test";
 		expect(maskSecrets(text)).toBe(text);
 	});
 });

@@ -4,7 +4,6 @@
  *
  *   decision serve                    run the daemon in the foreground (systemd ExecStart)
  *   decision status                   daemon health: backends, key origin, budget
- *   decision route <text>             ask model_route for a prompt and print the result
  *   decision eval --feature <f> --version vN [--against vM] [--backend <provider/jev-sku>] [--cases path] [--limit n]
  *                                     score a prompt version on evals/<f>.jsonl; report in docs/eval/
  *   decision audit [--since 7d] [--harness pi|claude|all] [--feature f]
@@ -72,20 +71,6 @@ async function main(argv: string[]): Promise<number> {
 		case "status":
 			console.log(JSON.stringify(await getJson("/health"), null, 2));
 			return 0;
-		case "route": {
-			const prompt = rest.join(" ").trim();
-			if (!prompt) {
-				console.error("usage: decision route <text>");
-				return 2;
-			}
-			const result = await getJson("/v1/model_route", {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ prompt, harness: "cli" }),
-			});
-			console.log(JSON.stringify(result, null, 2));
-			return 0;
-		}
 		case "eval":
 			return await evalCommand(rest);
 		case "audit":
@@ -119,7 +104,7 @@ async function main(argv: string[]): Promise<number> {
 		default:
 			console.log(
 				[
-					"usage: decision serve | status | route <text> | service install|uninstall|restart|status|logs [lines]",
+					"usage: decision serve | status | service install|uninstall|restart|status|logs [lines]",
 					"       decision eval --feature <f> --version vN [--against vM] [--backend <provider/jev-sku>] [--cases path] [--limit n]",
 					"       decision audit [--since 7d] [--harness pi|claude|all] [--feature f]",
 					"       decision promote <feature> <vN>",

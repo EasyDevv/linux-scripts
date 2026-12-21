@@ -5,11 +5,15 @@
  * agy reads skills once at session start, so this hook refreshes `plugin.json` `skills`, the
  * project's `.agents/skills.json`, and cleans up any old routed wrapper files fail-open without
  * changing hook output; changes take effect from the next session.
+ * The dashboard's orchestration roles summary (`core/routing-summary.ts`, ≤ 4 KB, read-only from
+ * `summary.json`) follows as its own system message, so it never eats into the rules' 24 KB budget;
+ * a day-old benchmark cache starts `dash refresh` in the background.
  */
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { projectRootOf } from "../../core/skills.ts";
 import { collectRuleFiles, formatRulesPrompt } from "../../core/agent-rules.ts";
+import { formatSummary, maybeRefresh, readSummary, type RefreshOptions } from "../../core/routing-summary.ts";
 import { cwdOf, type HookInput, inject, runHook } from "../lib/io.ts";
 import {
 	cleanupOldWrappers,
@@ -53,6 +57,25 @@ export interface SessionStartOptions {
 	maxBytes?: number;
 	home?: string;
 	pluginDir?: string;
+	/** Orchestration summary: snapshot path, clock (unix s), and refresh hooks for tests. */
+	routingSummary?: { path?: string; nowSecs?: number; refresh?: RefreshOptions };
+}
+
+/** The roles summary text, `""` when the snapshot is missing or this session is a delegated
+ *  worker (`dash delegate` sets `PI_SUBAGENT=1`: a worker never delegates); never throws. */
+export function routingSummaryText(
+	opts: SessionStartOptions["routingSummary"] = {},
+	env: Record<string, string | undefined> = process.env,
+): string {
+	if (env.PI_SUBAGENT === "1") return "";
+	try {
+		const summary = readSummary(opts.path);
+		const now = opts.nowSecs ?? Math.floor(Date.now() / 1000);
+		maybeRefresh(summary, now, opts.refresh);
+		return formatSummary(summary, now);
+	} catch {
+		return "";
+	}
 }
 
 export function handleSessionStart(input: HookInput, opts: SessionStartOptions = {}): ReturnType<typeof inject> {
@@ -101,7 +124,7 @@ export function handleSessionStart(input: HookInput, opts: SessionStartOptions =
 		if (process.env.AGY_BRIDGE_DEBUG === "1") console.error(error);
 	}
 
-	return inject([text]);
+	return inject([text, routingSummaryText(opts.routingSummary)]);
 }
 
 if (import.meta.main) await runHook((input) => handleSessionStart(input));

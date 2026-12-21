@@ -4,9 +4,8 @@
  * The decision log says what was decided and (via `outcome` lines) what the harness applied; the
  * session transcript says what happened next. They join on `sessionId`, then a decision joins
  * its turn by time (pi also records the `decisionId` in a `decision-route` entry). Signals follow
- * plan §9-2: manual model change, a repeated request, or premium spent on a short answer for
- * model_route; recommended-and-used vs missed vs noise for find_skill; activated-and-called for
- * find_tool.
+ * plan §9-2: recommended-and-used vs missed vs noise for find_skill; activated-and-called for
+ * find_tool. (Legacy prompt routing results are ignored; that feature retired 261220.)
  *
  * Wrong-looking cases go to `candidates/<feature>.jsonl` in eval-case format. They are
  * suggestions: only a person moves a line into `evals/`. Everything written is secret-masked and
@@ -91,7 +90,6 @@ const numOr = (v: unknown, fallback: number): number => (typeof v === "number" &
 
 /** Which feature an outcome signal belongs to when the line carries no `feature`. */
 const SIGNAL_FEATURE: Record<string, string> = {
-	applied: "model_route",
 	injected: "find_skill",
 	used: "find_skill",
 	activated: "find_tool",
@@ -517,8 +515,6 @@ function turnStats(events: readonly TEvent[], turn: Turn) {
 	};
 }
 
-const TIER_DOWN: Record<string, string> = { premium: "high", high: "standard", standard: "quick" };
-
 export function deriveSignals(log: LogData, locate: TranscriptLocator, features: readonly string[]): Derived {
 	const findings: Finding[] = [];
 	const judged: Judged[] = [];
@@ -564,20 +560,7 @@ export function deriveSignals(log: LogData, locate: TranscriptLocator, features:
 		let expected: unknown = null;
 		let input: Record<string, unknown> = { prompt: clip(turn.text), ...(t.cwd ? { cwd: t.cwd } : {}) };
 
-		if (r.feature === "model_route") {
-			const tier = str(r.raw.tier);
-			const manual = manualModelChanges(t.events, turn.start, turn.end);
-			if (r.currentModel) input = { ...input, currentModel: r.currentModel };
-			for (const m of manual)
-				add("manual_model_change", "wrong", `${m.from ?? "?"} → ${m.to} after route ${tier ?? "?"}`);
-			const next = turns.find((x) => x.start >= turn.end);
-			if (next && next.ts - turn.ts <= REPEAT_WINDOW_MS && similarPrompts(turn.text, next.text))
-				add("repeat_request", "wrong", "next prompt repeats this one");
-			if (tier === "premium" && answer <= SHORT_ANSWER_CHARS && tools.length === 0 && assistantTurns > 0) {
-				add("premium_short", "wrong", `premium for a ${answer}-char answer, no tools`);
-				expected = TIER_DOWN[tier];
-			}
-		} else if (r.feature === "find_skill") {
+		if (r.feature === "find_skill") {
 			const recommended = new Set([
 				...namesOf(r.raw.skills),
 				...outcomes

@@ -20,7 +20,7 @@ import { join } from "node:path";
 import type { ClassifierAnswer, ClassifierQuestion, JsonObject } from "@earendil-works/pi-ai";
 import { type CatalogEntry, CatalogReader, type DelegateTier, projectRoot } from "../catalog.ts";
 import type { DecideRequest, Decision } from "../engine.ts";
-import { skipReason } from "./model-route.ts";
+import { skipReason } from "./skip.ts";
 import { mentionedPaths, type PathHit, pathHits } from "./path-trigger.ts";
 import { type FeatureDef, type FeatureResult, strings, str } from "./types.ts";
 

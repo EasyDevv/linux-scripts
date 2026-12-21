@@ -192,10 +192,7 @@
         "dev/decision/engine.ts",
         "dev/decision/backends.ts",
         "dev/decision/auth.ts",
-        "dev/decision/llm.ts",
         "dev/decision/state.ts",
-        "dev/decision/features/model-route.ts",
-        "dev/decision/prompts/model_route/v1.json",
         "dev/decision/package.json",
         "dev/decision/tsconfig.json"
       ],
@@ -709,6 +706,13 @@
       ],
       "reason": "Builds and runs the Rust crate under meta/usage-stats/.",
       "description": "fish 히스토리와 Claude/pi 세션 기록에서 공개 명령별 호출 빈도를 집계한다."
+    },
+    {
+      "name": "dash",
+      "mode": "symlink",
+      "category": "dev",
+      "target": "dev/dash.sh",
+      "description": "대시보드 라우팅 CLI: 역할 순위(dash roles)·위임(dash delegate)·쿨다운, 서버가 꺼져 있으면 dashboard --routing 으로 폴백한다."
     }
   ]
 }

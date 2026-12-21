@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookInput } from "../lib/io.ts";
 import { loadState } from "../lib/state.ts";
-import { handleSessionStart, truncateToBytes } from "./session-start.ts";
+import { handleSessionStart, MAX_RULES_BYTES, routingSummaryText, truncateToBytes } from "./session-start.ts";
 
 let root: string;
 let userDir: string;
@@ -14,6 +14,8 @@ let stateDir: string;
 let fakeHome: string;
 let fakePluginDir: string;
 let prevStateEnv: string | undefined;
+let prevOrchEnv: string | undefined;
+let orchDir: string;
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "agy-session-start-"));
@@ -31,11 +33,17 @@ beforeEach(() => {
 	writeFileSync(join(fakePluginDir, "plugin.json"), JSON.stringify({ name: "agents-bridge" }, null, 2));
 	prevStateEnv = process.env.AGY_BRIDGE_STATE;
 	process.env.AGY_BRIDGE_STATE = stateDir;
+	// Never read the live roles snapshot or start a real `dash refresh` from tests.
+	orchDir = join(root, "orchestration");
+	prevOrchEnv = process.env.ORCHESTRATION_STATE_DIR;
+	process.env.ORCHESTRATION_STATE_DIR = orchDir;
 });
 
 afterEach(() => {
 	if (prevStateEnv === undefined) delete process.env.AGY_BRIDGE_STATE;
 	else process.env.AGY_BRIDGE_STATE = prevStateEnv;
+	if (prevOrchEnv === undefined) delete process.env.ORCHESTRATION_STATE_DIR;
+	else process.env.ORCHESTRATION_STATE_DIR = prevOrchEnv;
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -149,4 +157,94 @@ describe("session-start", () => {
 		});
 		expect(existsSync(join(stateDir, "routed"))).toBe(false);
 	});
+});
+
+describe("session-start roles summary", () => {
+	const NOW = 1_800_000_000;
+
+	function writeSummary(generatedAt: number, roles = 2): string {
+		mkdirSync(orchDir, { recursive: true });
+		const path = join(orchDir, "summary.json");
+		writeFileSync(
+			path,
+			JSON.stringify({
+				generatedAt,
+				bindings: { worker: "coding", lead: "@main" },
+				reviewPolicy: { mode: "manual" },
+				main: {
+					routes: [{ harness: "agy", model: "claude-opus-5-5", effort: "high", tier: "sub_known" }],
+				},
+				roles: Array.from({ length: roles }, (_, i) => ({
+					id: `role_${i.toString()}`,
+					effort: { min: "low", max: "high" },
+					status: "ok",
+					routes: [{ harness: "pi", model: `p/model-${"m".repeat(60)}`, effort: "high", tier: "prepaid" }],
+				})),
+				benchmarks: {},
+			}),
+		);
+		return path;
+	}
+
+	function run(conversationId: string, refresh = { calls: 0 }) {
+		return handleSessionStart(makeInput(conversationId), {
+			dirs: { user: userDir, project: projectDir },
+			home: fakeHome,
+			pluginDir: fakePluginDir,
+			routingSummary: {
+				nowSecs: NOW,
+				refresh: {
+					spawn: () => {
+						refresh.calls += 1;
+					},
+				},
+			},
+		});
+	}
+
+	test("appends the summary as its own message after the rules, leaving the rules message unchanged", () => {
+		writeFileSync(join(userDir, "global.md"), "# Global Rule\nAlways be concise.\n");
+		writeSummary(NOW - 60);
+		const refresh = { calls: 0 };
+		const out = run("conv-s1", refresh);
+		expect(out.injectSteps).toHaveLength(2);
+		const rules = out.injectSteps![0]!.systemMessage.systemMessage;
+		expect(rules).toContain("Always be concise.");
+		expect(rules).not.toContain("Main session:");
+		const summary = out.injectSteps![1]!.systemMessage.systemMessage;
+		expect(summary).toStartWith("Orchestration roles (dashboard snapshot, 1 min old");
+		expect(summary).toContain("Main session: agy claude-opus-5-5 high (sub_known)");
+		expect(summary).toContain("- role_0 low..high: pi");
+		expect(summary.split("\n").at(-1)).toBe("Delegate: dash delegate --role <id> [--effort <e>] TASK");
+		// benchmarks {} has no fetchedAt: one background refresh, rate-limited on the next session
+		expect(refresh.calls).toBe(1);
+		run("conv-s2", refresh);
+		expect(refresh.calls).toBe(1);
+	});
+
+	test("a 31-minute-old snapshot is marked [stale]; no rules still injects the summary", () => {
+		writeSummary(NOW - 31 * 60);
+		const out = run("conv-s3");
+		expect(out.injectSteps).toHaveLength(1);
+		expect(out.injectSteps![0]!.systemMessage.systemMessage).toStartWith("Orchestration roles [stale]");
+	});
+
+	test("a huge snapshot stays within 4096 bytes, far under the 24 KB message cap", () => {
+		writeSummary(NOW, 500);
+		const out = run("conv-s4");
+		const summary = out.injectSteps![0]!.systemMessage.systemMessage;
+		expect(Buffer.byteLength(summary, "utf8")).toBeLessThanOrEqual(4096);
+		expect(Buffer.byteLength(summary, "utf8")).toBeLessThan(MAX_RULES_BYTES);
+		expect(summary.split("\n")).toContain("…");
+	});
+
+	test("a missing snapshot injects nothing and starts no refresh", () => {
+		const refresh = { calls: 0 };
+		expect(run("conv-s5", refresh)).toEqual({});
+		expect(refresh.calls).toBe(0);
+	});
+});
+
+test("a delegated worker (PI_SUBAGENT=1) gets no roles summary", () => {
+	expect(routingSummaryText({ path: "/nonexistent/summary.json" }, { PI_SUBAGENT: "1" })).toBe("");
 });

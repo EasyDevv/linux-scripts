@@ -15,9 +15,9 @@ const read = (path: string) => JSON.parse(readFileSync(path, "utf8")) as Record<
 describe("promoteVersion", () => {
 	test("creates the config when missing and points the feature at the version", () => {
 		const configPath = join(dir, "sub", "config.json");
-		const result = promoteVersion("model_route", "v1", { configPath, evalDir: join(dir, "none") });
+		const result = promoteVersion("find_skill", "v1", { configPath, evalDir: join(dir, "none") });
 		expect(result.previous).toBeUndefined();
-		expect(read(configPath)).toEqual({ prompts: { model_route: "v1" } });
+		expect(read(configPath)).toEqual({ prompts: { find_skill: "v1" } });
 		expect(result.warnings[0]).toContain("no eval report");
 	});
 
@@ -25,42 +25,42 @@ describe("promoteVersion", () => {
 		const configPath = join(dir, "config.json");
 		writeFileSync(
 			configPath,
-			JSON.stringify({ port: 1, dailyBudgetUsd: 2, prompts: { find_skill: "v3", model_route: "v0" } }),
+			JSON.stringify({ port: 1, dailyBudgetUsd: 2, prompts: { find_skill: "v3", find_skill: "v0" } }),
 		);
-		const result = promoteVersion("model_route", "v1", { configPath, evalDir: dir });
+		const result = promoteVersion("find_skill", "v1", { configPath, evalDir: dir });
 		expect(result.previous).toBe("v0");
-		expect(read(configPath)).toEqual({ port: 1, dailyBudgetUsd: 2, prompts: { find_skill: "v3", model_route: "v1" } });
+		expect(read(configPath)).toEqual({ port: 1, dailyBudgetUsd: 2, prompts: { find_skill: "v3", find_skill: "v1" } });
 	});
 
 	test("refuses a missing prompt file, a bad version, an unknown feature, and a corrupt config without writing", () => {
 		const configPath = join(dir, "config.json");
-		expect(() => promoteVersion("model_route", "v99", { configPath })).toThrow("no prompt file");
-		expect(() => promoteVersion("model_route", "latest", { configPath })).toThrow("must look like");
+		expect(() => promoteVersion("find_skill", "v99", { configPath })).toThrow("no prompt file");
+		expect(() => promoteVersion("find_skill", "latest", { configPath })).toThrow("must look like");
 		expect(() => promoteVersion("nope", "v1", { configPath })).toThrow("unknown feature");
 		writeFileSync(configPath, "{ not json");
-		expect(() => promoteVersion("model_route", "v1", { configPath })).toThrow("not valid JSON");
+		expect(() => promoteVersion("find_skill", "v1", { configPath })).toThrow("not valid JSON");
 		expect(readFileSync(configPath, "utf8")).toBe("{ not json");
 	});
 
 	test("a prompt file that does not parse is refused (custom prompts dir)", () => {
 		const promptsDir = join(dir, "prompts");
-		mkdirSync(join(promptsDir, "model_route"), { recursive: true });
-		writeFileSync(join(promptsDir, "model_route", "v2.json"), "{ nope");
-		expect(() => promoteVersion("model_route", "v2", { configPath: join(dir, "c.json"), promptsDir })).toThrow();
+		mkdirSync(join(promptsDir, "find_skill"), { recursive: true });
+		writeFileSync(join(promptsDir, "find_skill", "v2.json"), "{ nope");
+		expect(() => promoteVersion("find_skill", "v2", { configPath: join(dir, "c.json"), promptsDir })).toThrow();
 	});
 
 	test("warns when the latest eval report for that version did not meet the rule", () => {
 		const evalDir = join(dir, "eval");
 		mkdirSync(evalDir);
 		writeFileSync(
-			join(evalDir, "261018-model_route-v1.json"),
+			join(evalDir, "261018-find_skill-v1.json"),
 			JSON.stringify({
-				feature: "model_route",
+				feature: "find_skill",
 				version: "v1",
 				verdict: { holds: false, reasons: ["within1 0.800 < floor 0.9"] },
 			}),
 		);
-		const result = promoteVersion("model_route", "v1", { configPath: join(dir, "c.json"), evalDir });
+		const result = promoteVersion("find_skill", "v1", { configPath: join(dir, "c.json"), evalDir });
 		expect(result.warnings[0]).toContain("did not meet");
 	});
 });

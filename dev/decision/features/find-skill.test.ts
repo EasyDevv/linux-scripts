@@ -295,7 +295,7 @@ describe("findSkills", () => {
 		expect(r.rules.map((x) => [x.name, x.p, x.body])).toEqual([["대시보드-ui", KEYWORD_P, ""]]);
 	});
 
-	test("skips share model_route's skip rules and an empty catalog", async () => {
+	test("skips share the common skip rules and an empty catalog", async () => {
 		const run = engine();
 		expect((await findSkills({ prompt: "/model" }, run, prompt, reader(catalog))).reason).toBe("slash command");
 		expect((await findSkills({ prompt: "고마워" }, run, prompt, reader(catalog))).reason).toBe("acknowledgement");

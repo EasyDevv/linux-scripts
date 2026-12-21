@@ -1,0 +1,205 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+	formatSummary,
+	maybeRefresh,
+	readSummary,
+	REFRESH_INTERVAL_SECS,
+	type RoutingSummary,
+	SUMMARY_MAX_BYTES,
+} from "./routing-summary.ts";
+
+const NOW = 1_800_000_000;
+
+function fixture(generatedAt = NOW - 60): RoutingSummary {
+	return {
+		generatedAt,
+		bindings: { worker: "coding", lead: "@main" },
+		reviewPolicy: { mode: "manual", rebuttal: "main_orchestrator" },
+		main: {
+			status: "ok",
+			routes: [
+				{ harness: "agy", model: "claude-opus-5-5", effort: "high", account: "lemon", tier: "sub_known", slack: 0 },
+				{ harness: "pi", model: "anthropic/claude-opus-5-5", effort: "max", tier: "sub_unknown" },
+				{ harness: "pi", model: "never-shown", effort: "low", tier: "prepaid" },
+			],
+		},
+		roles: [
+			{
+				id: "explorer",
+				effort: { min: "off", max: "medium" },
+				status: "ok",
+				routes: [
+					{
+						harness: "pi",
+						model: "openrouter/deepseek/deepseek-v4.1-flash-1214",
+						effort: "medium",
+						tier: "prepaid",
+						scoreLabel: "arena #3",
+					},
+				],
+			},
+			{
+				id: "coding",
+				effort: { min: "low", max: "high" },
+				status: "ok",
+				routes: [
+					{ harness: "agy", model: "gemini-helium", effort: "high", tier: "harvest", slack: 0.42 },
+					{ harness: "agy", model: "gemini-4-neon", effort: "high", tier: "sub_known", slack: -0.026 },
+					{ harness: "pi", model: "opencode-go/deepseek-v4.1-flash", effort: "high", tier: "sub_unknown" },
+					{ harness: "pi", model: "fourth-route", effort: "high", tier: "prepaid" },
+				],
+			},
+			{ id: "image", effort: { min: "low", max: "high" }, status: "exhausted", routes: [] },
+			{
+				id: "code_review",
+				effort: { min: "medium", max: "xhigh" },
+				status: "escalated",
+				runsAs: "coding_hard",
+				routes: [{ harness: "pi", model: "x/y", effort: "xhigh", tier: "prepaid" }],
+			},
+		],
+		benchmarks: {},
+	};
+}
+
+describe("formatSummary", () => {
+	test("fresh snapshot: main line, review policy, one line per role, delegate line", () => {
+		const text = formatSummary(fixture(), NOW);
+		const lines = text.split("\n");
+		expect(lines[0]).toStartWith("Orchestration roles (dashboard snapshot, 1 min old; worker=coding lead=@main)");
+		expect(text).not.toContain("[stale]");
+		expect(lines).toContain(
+			"Main session: agy claude-opus-5-5 high@lemon (sub_known) > pi anthropic/claude-opus-5-5 max (sub_unknown)",
+		);
+		expect(lines).toContain("Review policy: manual (rebuttal: main_orchestrator)");
+		expect(lines).toContain(
+			"- explorer off..medium: pi openrouter/deepseek/deepseek-v4.1-flash-1214 medium [prepaid] arena #3",
+		);
+		expect(lines).toContain(
+			"- coding low..high: agy gemini-helium high [harvest +42%] > agy gemini-4-neon high [sub_known] > pi opencode-go/deepseek-v4.1-flash high [sub_unknown]",
+		);
+		expect(lines).toContain("- image low..high (EXHAUSTED)");
+		expect(lines).toContain("- code_review medium..xhigh (escalates to coding_hard): pi x/y xhigh [prepaid]");
+		expect(lines.at(-1)).toBe("Delegate: dash delegate --role <id> [--effort <e>] TASK");
+		expect(text).not.toContain("never-shown");
+		expect(text).not.toContain("fourth-route");
+		// slack is the only percentage shown
+		expect(text.match(/%/g)?.length).toBe(1);
+	});
+
+	test("31-minute-old snapshot is marked [stale]", () => {
+		const text = formatSummary(fixture(NOW - 31 * 60), NOW);
+		expect(text.split("\n")[0]).toStartWith("Orchestration roles [stale] (dashboard snapshot, 31 min old");
+	});
+
+	test("missing generatedAt is stale", () => {
+		const summary = fixture();
+		delete summary.generatedAt;
+		expect(formatSummary(summary, NOW)).toContain("[stale]");
+	});
+
+	test("huge snapshot stays within 4096 bytes, cut at whole role lines with an ellipsis", () => {
+		const summary = fixture();
+		summary.roles = Array.from({ length: 400 }, (_, i) => ({
+			id: `role_${i.toString()}`,
+			effort: { min: "low", max: "high" },
+			status: "ok",
+			routes: [
+				{
+					harness: "pi",
+					model: `provider/very-long-model-name-${"x".repeat(40)}-${i.toString()}`,
+					effort: "high",
+					tier: "prepaid",
+				},
+				{ harness: "agy", model: "gemini-é-ü-漢字", effort: "high", tier: "harvest", slack: 0.1 },
+			],
+		}));
+		const text = formatSummary(summary, NOW);
+		expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(SUMMARY_MAX_BYTES);
+		const lines = text.split("\n");
+		expect(lines.at(-2)).toBe("…");
+		expect(lines.at(-1)).toStartWith("Delegate:");
+		expect(lines[1]).toStartWith("Main session:");
+		for (const line of lines.filter((l) => l.startsWith("- role_"))) {
+			expect(line).toEndWith("[harvest +10%]");
+		}
+	});
+
+	test("missing snapshot formats as an empty string", () => {
+		expect(formatSummary(undefined, NOW)).toBe("");
+	});
+});
+
+describe("readSummary", () => {
+	let dir: string;
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), "routing-summary-"));
+	});
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	test("missing or broken file reads as undefined and formats empty", () => {
+		expect(readSummary(join(dir, "nope.json"))).toBeUndefined();
+		expect(formatSummary(readSummary(join(dir, "nope.json")), NOW)).toBe("");
+		writeFileSync(join(dir, "bad.json"), "{not json");
+		expect(readSummary(join(dir, "bad.json"))).toBeUndefined();
+		writeFileSync(join(dir, "arr.json"), "[]");
+		expect(readSummary(join(dir, "arr.json"))).toBeUndefined();
+	});
+
+	test("reads a snapshot file", () => {
+		const path = join(dir, "summary.json");
+		writeFileSync(path, JSON.stringify(fixture()));
+		expect(formatSummary(readSummary(path), NOW)).toContain("Main session: agy claude-opus-5-5");
+	});
+});
+
+describe("maybeRefresh", () => {
+	let dir: string;
+	beforeEach(() => {
+		dir = mkdtempSync(join(tmpdir(), "routing-refresh-"));
+	});
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	test("stale benchmarks trigger at most once per hour", () => {
+		let calls = 0;
+		const spawn = () => {
+			calls += 1;
+		};
+		const summary = fixture();
+		expect(maybeRefresh(summary, NOW, { stateDir: dir, spawn })).toBe(true);
+		expect(maybeRefresh(summary, NOW + 60, { stateDir: dir, spawn })).toBe(false);
+		expect(maybeRefresh(summary, NOW + REFRESH_INTERVAL_SECS - 1, { stateDir: dir, spawn })).toBe(false);
+		expect(calls).toBe(1);
+		expect(readFileSync(join(dir, "hook-refresh-at"), "utf8").trim()).toBe(NOW.toString());
+		expect(maybeRefresh(summary, NOW + REFRESH_INTERVAL_SECS, { stateDir: dir, spawn })).toBe(true);
+		expect(calls).toBe(2);
+	});
+
+	test("fresh benchmarks never trigger; old or flagged ones do", () => {
+		let calls = 0;
+		const spawn = () => {
+			calls += 1;
+		};
+		const fresh = { ...fixture(), benchmarks: { fetchedAt: NOW - 3600, stale: false } };
+		expect(maybeRefresh(fresh, NOW, { stateDir: dir, spawn })).toBe(false);
+		expect(existsSync(join(dir, "hook-refresh-at"))).toBe(false);
+		const old = { ...fixture(), benchmarks: { fetchedAt: NOW - 25 * 3600, stale: false } };
+		expect(maybeRefresh(old, NOW, { stateDir: dir, spawn })).toBe(true);
+		const flagged = { ...fixture(), benchmarks: { fetchedAt: NOW, stale: true } };
+		expect(maybeRefresh(flagged, NOW + 2 * REFRESH_INTERVAL_SECS, { stateDir: dir, spawn })).toBe(true);
+		expect(calls).toBe(2);
+	});
+
+	test("never throws: missing snapshot, failing spawn, unwritable state dir", () => {
+		expect(maybeRefresh(undefined, NOW, { stateDir: dir, spawn: () => {} })).toBe(false);
+		const boom = () => {
+			throw new Error("spawn failed");
+		};
+		expect(maybeRefresh(fixture(), NOW, { stateDir: dir, spawn: boom })).toBe(false);
+		writeFileSync(join(dir, "file"), "");
+		expect(maybeRefresh(fixture(), NOW, { stateDir: join(dir, "file", "sub"), spawn: () => {} })).toBe(false);
+	});
+});

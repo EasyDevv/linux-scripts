@@ -34,7 +34,7 @@ Settle a design change against these before tuning numbers. Reopen one only on a
   reported failure is replayed with pi (`pi --no-session -p`) to check behaviour: was the skill read, did
   the agent ask instead of act.
 - **Scope: global features only.** Core features serve every harness: `find_skill` (+rules),
-  `model_route`, `guard` + `loop`, and `find_tool`. A feature only one app uses moves into that app;
+  `guard` + `loop`, and `find_tool`. A feature only one app uses moves into that app;
   `dispatch` belongs to the dashboard, which may still call `POST /v1/decide` for Jev.
 
 ## Harness linkage (do not fork the logic into them)
@@ -42,7 +42,7 @@ Settle a design change against these before tuning numbers. Reopen one only on a
 | Consumer | Path |
 | --- | --- |
 | shared client core | `~/.local/share/scripts/dev/harness/core/` (`decision-client.ts` = `decisionClient(harness)`, `skills.ts` claims and formatting, `agent-rules.ts`, `guard-path.ts`; pure, `node:*` only, own tests) |
-| pi extension | `~/.pi/agent/extensions/decision/` (`index.ts` hooks, `client.ts` binds core to `pi`, `config.ts`, `route.ts`; `/decision` dialog: `panel.ts`, `panel-model.ts`, `settings.ts`) |
+| pi extension | `~/.pi/agent/extensions/decision/` (`index.ts` hooks, `client.ts` binds core to `pi`, `config.ts`; `/decision` dialog: `panel.ts`, `panel-model.ts`, `settings.ts`) |
 | agy plugin | `~/.local/share/scripts/dev/harness/agy/` (`hooks.json`, `hooks/*.ts`, `lib/client.ts` binds core to `agy`; contract in CONTRACTS.md › agy client) |
 | Claude Code plugin (archived 261219) | `~/.agents/plugins-archive/decision/hooks/` (not installed) |
 
@@ -54,9 +54,11 @@ Settle a design change against these before tuning numbers. Reopen one only on a
 - A feature change lands in the pi extension and the agy plugin (`bun test` in each). Where agy's
   hooks cannot carry it, say so in CONTRACTS.md › agy client. The Claude plugin is archived; leave the
   daemon's existing `harness: "claude"` paths as they are.
-- Tier config lives outside this repo at `~/.config/decision/tiers.json` (`tiers.ts`), one list for
-  pi (`pi` → `models.profiles` ladder); the Claude tier list was removed 261219 and an old `claude`
-  key is ignored.
+- Prompt routing tiers retired 261220 (dashboard plan `~/dev/dashboard/docs/plan/261220-pstack-orchestration.md`
+  §8 P0): the old `~/.config/decision/tiers` file, `tiers.ts` and the daemon's prompt routing feature
+  are archived under `archive/model-route-261220/`. The single source for model roles is
+  `~/.config/orchestration/roles.json` (written by the dashboard), folded into pi `models.profiles`.
+  Shared prompt skip rules live in `features/skip.ts`.
 - `decision audit` joins the decision log with the harness transcripts (`PI_CODING_AGENT_DIR` or
   `~/.pi/agent/sessions`, `~/.claude/projects`).
 - Skill exposure is the folder (CONTRACTS.md › find_skill): `.agents/skills-routed/` is find_skill's

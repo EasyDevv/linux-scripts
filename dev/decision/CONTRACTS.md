@@ -27,7 +27,7 @@ not a to-do list for new work.
   a read of a routed `SKILL.md` (`read_file`, or a shell command naming one) unless find_skill claimed it
   this session, the person typed `/<name>`, or find_skill did not answer for the turn (fail-open). pi
   needs no gate: it never lists routed skills.
-- Cannot: `model_route` (a hook cannot switch the model mid-session), `find_tool` (agy has no deferred
+- Cannot: per-prompt model routing (a hook cannot switch the model mid-session), `find_tool` (agy has no deferred
   tool set), a guard `hint` on a successful result (PostToolUse gets no output; the text waits for the
   next model call instead), `history` (hooks see only `lastUserInput`).
 
@@ -47,59 +47,24 @@ not a to-do list for new work.
 - Every body may carry `harness` (`pi` | `agy` | `claude` | `cli` | `eval`) and `sessionId` (the harness's
   own session id, so `decision audit` can join the log with the transcript).
 - Skips (slash command, acknowledgement, short continuation with history) come from
-  `skipReason` in `features/model-route.ts`, so every feature skips the same prompts.
+  `skipReason` in `features/skip.ts`, so every feature skips the same prompts.
 - `history` is the last two user/assistant exchanges, each clipped to 600 chars. Both clients send it on
-  `find_skill` and `model_route` prompt calls: pi from the session branch (`historyExcerpt`), Claude Code
+  `find_skill` prompt calls: pi from the session branch (`historyExcerpt`), Claude Code
   from `$.session.messages()` on `prompt.submit`, `AskUserQuestion` answers and auto-continuation
   (`hooks/decision.ts` `historyExcerpt`). Without it a short continuation is routed as fresh work.
 - A feature is a `FeatureDef` (`features/types.ts`) registered in `features/index.ts`; its
   questions live in `prompts/<name>/vN.json`; its eval cases in `evals/<name>.jsonl`.
 
-## Tiers (`~/.config/decision/tiers.json`, `tiers.ts`)
+## Retired prompt routing tiers (261220)
 
-- `{pi: [{name, minDemand, enabled?, models: [{model, thinkingLevel?}]}], route: {holdAboveTokens}}`.
-  One list, ordered by `minDemand` with the first at 0 and at least one tier on; names and bands
-  are its own. Default: quick 0 · standard 0.5 · high 1.5 · premium 2.5. The Claude tier list was
-  removed (261219): a file that still carries a `claude` key, or the legacy single list
-  `{tiers: [{name, minDemand, pi, claude}]}`, parses and the `claude` key/alias is ignored. The
-  daemon never rewrites the file.
-- model_route's demand (0–3) picks the tier on whose band it holds. `enabled: false` switches a tier
-  off: its band goes to the nearest tier on below it, else the lowest tier on.
-- pi reads `pi[].models` as that name's `models.profiles` ladder (a `config.jsonc` profile of the same
-  name wins). Claude Code no longer applies `claude[]` to subagents (261111): Agent models are
-  Claude Code's own (cc-proxy, which mapped an alias to another provider, is archived since 261219 in
-  `~/.local/share/scripts/dev/archive/cc-proxy`). `claude[]` is no longer a tier list the daemon
-  reads (261219); the dashboard's Lead role still reads it. Effort is model_route's `effort`, never
-  a tier's.
-- `route.holdAboveTokens`: past this context size a harness keeps its current model **and effort**
-  in both directions (an effort change can bust the provider's prompt cache). Subagents and new
-  sessions start with an empty context, so the hold never applies to them.
-- The dashboard (Settings › Models) writes the file; every reader re-reads it on change.
-- Optional top-level `slots` (dashboard-owned; the daemon ignores it — `parseTiers` reads only
-  `pi`/`route`, and the file on disk is never rewritten by the daemon, so the key is
-  preserved): `{plan: [rung], execute: {cheap: [rung], standard: [rung], frontier: [rung]},
-  review: [rung], smoke: [rung]}` where a rung is `{harness: pi|claude|agy, model, effort}`.
-  A slot is a role, not a model name: the dashboard's planner names a slot per child and the
-  ladder picks the first rung that is neither cooling down nor (for agy) not offered by the
-  account. Absent means the dashboard's built-in defaults (Neon-first plan ladder included).
-
-## `POST /v1/model_route` (done)
-
-- in: `{prompt, history?, cwd?, currentModel?, contextTokens?}`
-- out: `{tier?, tiers?: {pi}, effort?: low|medium|high|xhigh, kind?, demand?}` — `tier` is pi's
-  tier list whichever harness asked (the Claude tier list was removed, 261219; `tiers` keeps its
-  object shape with only `pi`); `effort` is for Claude.
-- Client switches (harness-local, no daemon change; the daemon is asked the same way either way):
-  - **pi**: `config.jsonc` › `models.route.effort` (default `true`). `false` drops the tier's thinking
-    level: a model picked by hand is left alone and the call is not sent at all; `decision/auto` still
-    follows the tier's model and keeps the session's current level. The `/decision` dialog
-    (`extensions/decision/panel.ts`, `settings.ts`) flips this and each other feature switch
-    (`models.route.enabled`, `workloads.decision.{findSkill,findTool,loop,guard}`) and writes the
-    key back to `config.jsonc` with its comments kept. `/decision status|why|on|off` still work, and
-    without a terminal a bare `/decision` prints status.
-  - **Claude Code**: no counterpart for `effort`: the plugin reads only `tier`/`kind` from this answer
-    and never applies `effort`, so there is nothing to switch. Its switches are `loop` and `guard` in
-    `~/.config/decision/claude.json`, edited by hand; the plugin has no settings dialog yet.
+The `quick ~ premium` capability tiers (the old `~/.config/decision/tiers` file, `tiers.ts`) and the
+per-prompt model routing feature (`POST /v1/<routing>`, `features/model-route.ts`, its prompt file
+and eval cases) were retired on 261220 (user-confirmed, dashboard plan
+`~/dev/dashboard/docs/plan/261220-pstack-orchestration.md` §4-1 and §8 P0). They live in
+`archive/model-route-261220/`. The single source for model roles and effort is
+`~/.config/orchestration/roles.json`, written by the dashboard and folded into pi
+`models.profiles`; the daemon no longer names models or tiers. The shared prompt skip rules stay in
+`features/skip.ts` for find_skill and find_tool.
 
 ## `POST /v1/find_skill`
 
@@ -247,7 +212,7 @@ the contract now lives in the dashboard's `docs/plan/261022-agent-composer.md`.
 ## `POST /v1/outcome`
 
 - in: `{decisionId?, feature, signal, detail?}` → 204.
-- signals: model_route `applied`; find_skill `injected` (`detail: {skills, rules, bodies?}` — `bodies` names the skills whose body the harness loaded), `used`
+- signals: find_skill `injected` (`detail: {skills, rules, bodies?}` — `bodies` names the skills whose body the harness loaded), `used`
   (`detail: {name}`); find_tool `activated`, `called` (`detail: {name}`).
 
 ## Log
@@ -259,5 +224,5 @@ the contract now lives in the dashboard's `docs/plan/261022-agent-composer.md`.
 ## Eval case
 
 `evals/<feature>.jsonl`: `{input: <the HTTP body>, expected: <label>, source: "seed"|<sessionId>, note?}`.
-Labels: model_route a tier; find_skill `{skills: string[], rules: string[]}`; find_tool `string[]`.
+Labels: find_skill `{skills: string[], rules: string[]}`; find_tool `string[]`.
 `FeatureDef.score(expected, result)` returns the metrics.

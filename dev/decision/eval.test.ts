@@ -32,15 +32,6 @@ describe("parseCases", () => {
 		expect(() => parseCases('{"input":{"prompt":"a"}}', "f")).toThrow("f:1");
 		expect(() => parseCases("nope")).toThrow("not JSON");
 	});
-
-	test("the seed file loads and covers all four tiers", async () => {
-		const text = await Bun.file(new URL("./evals/model_route.jsonl", import.meta.url)).text();
-		const cases = parseCases(text);
-		expect(cases.length).toBeGreaterThanOrEqual(30);
-		expect(new Set(cases.map((c) => c.expected))).toEqual(new Set(["quick", "standard", "high", "premium"]));
-		expect(cases.every((c) => c.source === "seed")).toBe(true);
-		expect(cases.some((c) => /[가-힣]/.test(String(c.input.prompt)))).toBe(true);
-	});
 });
 
 describe("aggregation", () => {
@@ -96,21 +87,21 @@ function summary(metrics: Record<string, number>, over: Partial<ReturnType<typeo
 }
 
 describe("judgePromotion", () => {
-	test("floor only: model_route needs within1 >= 0.9", () => {
-		expect(judgePromotion("model_route", summary({ within1: 0.9 })).holds).toBe(true);
-		const low = judgePromotion("model_route", summary({ within1: 0.85 }));
+	test("floor only: find_skill needs recall >= 0.9", () => {
+		expect(judgePromotion("find_skill", summary({ recall: 0.9 })).holds).toBe(true);
+		const low = judgePromotion("find_skill", summary({ recall: 0.85 }));
 		expect(low.holds).toBe(false);
 		expect(low.reasons[0]).toContain("floor");
-		expect(judgePromotion("model_route", summary({})).holds).toBe(false);
+		expect(judgePromotion("find_skill", summary({})).holds).toBe(false);
 		expect(judgePromotion("loop", summary({ accuracy: 0.1 })).holds).toBe(true);
 	});
 
 	test("unavailable cases block the rule, since the averages cover only part of the set", () => {
-		const v = judgePromotion("model_route", summary({ within1: 1 }, { unavailable: 2 }));
+		const v = judgePromotion("find_skill", summary({ recall: 1 }, { unavailable: 2 }));
 		expect(v.holds).toBe(false);
 		expect(v.reasons.join(" ")).toContain("unavailable");
 		expect(
-			judgePromotion("model_route", summary({ within1: 1, exact: 1 }), summary({ exact: 0 }, { unavailable: 1 })).holds,
+			judgePromotion("find_skill", summary({ recall: 1, exact: 1 }), summary({ exact: 0 }, { unavailable: 1 })).holds,
 		).toBe(false);
 	});
 
@@ -121,21 +112,21 @@ describe("judgePromotion", () => {
 	});
 
 	test("against: better on one metric and worse on none holds", () => {
-		const base = summary({ exact: 0.6, within1: 0.92 });
-		const v = judgePromotion("model_route", summary({ exact: 0.7, within1: 0.92 }), base);
+		const base = summary({ exact: 0.6, recall: 0.92 });
+		const v = judgePromotion("find_skill", summary({ exact: 0.7, recall: 0.92 }), base);
 		expect(v.holds).toBe(true);
 		expect(v.better).toEqual(["exact"]);
 		expect(v.worse).toEqual([]);
 	});
 
 	test("against: identical, or worse on any metric, does not hold", () => {
-		const base = summary({ exact: 0.6, within1: 0.92 });
-		expect(judgePromotion("model_route", summary({ exact: 0.6, within1: 0.92 }), base).reasons).toContain(
+		const base = summary({ exact: 0.6, recall: 0.92 });
+		expect(judgePromotion("find_skill", summary({ exact: 0.6, recall: 0.92 }), base).reasons).toContain(
 			"not better on any metric",
 		);
-		const trade = judgePromotion("model_route", summary({ exact: 0.8, within1: 0.91 }), base);
+		const trade = judgePromotion("find_skill", summary({ exact: 0.8, recall: 0.91 }), base);
 		expect(trade.holds).toBe(false);
-		expect(trade.worse).toEqual(["within1"]);
+		expect(trade.worse).toEqual(["recall"]);
 	});
 
 	test("against: lower-is-better metrics invert, and the floor still applies", () => {
@@ -148,17 +139,17 @@ describe("judgePromotion", () => {
 	});
 
 	test("against: latency and cost guards", () => {
-		const base = summary({ exact: 0.6, within1: 0.95 }, { costUsd: 0.001 });
+		const base = summary({ exact: 0.6, recall: 0.95 }, { costUsd: 0.001 });
 		const slow = judgePromotion(
-			"model_route",
-			summary({ exact: 0.9, within1: 0.95 }, { latency: { p50: 900, p95: 1500, n: 10 }, costUsd: 0.001 }),
+			"find_skill",
+			summary({ exact: 0.9, recall: 0.95 }, { latency: { p50: 900, p95: 1500, n: 10 }, costUsd: 0.001 }),
 			base,
 		);
 		expect(slow.holds).toBe(false);
 		expect(slow.guards.find((g) => g.name === "p95 latency ms")?.ok).toBe(false);
-		const dear = judgePromotion("model_route", summary({ exact: 0.9, within1: 0.95 }, { costUsd: 0.01 }), base);
+		const dear = judgePromotion("find_skill", summary({ exact: 0.9, recall: 0.95 }, { costUsd: 0.01 }), base);
 		expect(dear.holds).toBe(false);
-		const free = judgePromotion("model_route", summary({ exact: 0.9, within1: 0.95 }, { costUsd: 0.0011 }), base);
+		const free = judgePromotion("find_skill", summary({ exact: 0.9, recall: 0.95 }, { costUsd: 0.0011 }), base);
 		expect(free.holds).toBe(true);
 	});
 });
@@ -298,16 +289,16 @@ describe("report helpers", () => {
 
 	test("file names follow YYMMDD-feature-vN with optional backend and baseline", () => {
 		const d = new Date(2026, 9, 18);
-		expect(reportBasename({ feature: "model_route", version: "v2", backend: "default" }, false, d)).toBe(
-			"261018-model_route-v2",
+		expect(reportBasename({ feature: "find_skill", version: "v2", backend: "default" }, false, d)).toBe(
+			"261018-find_skill-v2",
 		);
 		expect(
 			reportBasename(
-				{ feature: "model_route", version: "v2", against: "v1", backend: "opencode/jev-1.13-free" },
+				{ feature: "find_skill", version: "v2", against: "v1", backend: "opencode/jev-1.13-free" },
 				true,
 				d,
 			),
-		).toBe("261018-model_route-v2-opencode_jev-1.13-free-vs-v1");
+		).toBe("261018-find_skill-v2-opencode_jev-1.13-free-vs-v1");
 	});
 
 	test("the table shows deltas against a baseline", () => {

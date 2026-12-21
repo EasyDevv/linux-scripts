@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ClassifierAnswer, ClassifierQuestion, JsonObject } from "@earendil-works/pi-ai";
 import type { DecideRequest, Decision } from "../engine.ts";
-import { skipReason } from "./model-route.ts";
+import { skipReason } from "./skip.ts";
 import { type FeatureDef, type FeatureResult, isRecord, num, str, strings } from "./types.ts";
 
 export interface ToolPrompt {
@@ -170,7 +170,9 @@ export function compose(
 		notes.push(`none ${none.toFixed(2)} ≥ ${c.noneCeiling} → none`);
 	} else {
 		if (override && needs !== undefined && needs < c.gate)
-			notes.push(`needs_extra_tool ${needs.toFixed(2)} < ${c.gate}, overridden by ${best?.[0]} ${best?.[1].toFixed(2)} ≥ ${c.gateOverride}`);
+			notes.push(
+				`needs_extra_tool ${needs.toFixed(2)} < ${c.gate}, overridden by ${best?.[0]} ${best?.[1].toFixed(2)} ≥ ${c.gateOverride}`,
+			);
 		activate = Object.entries(probabilities)
 			.filter(([name, p]) => known.has(name) && p >= c.threshold)
 			.sort((a, b) => b[1] - a[1])

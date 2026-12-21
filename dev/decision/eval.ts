@@ -121,7 +121,6 @@ export function isMiss(metrics: Record<string, number>): boolean {
 
 /** The plan's absolute promotion floors (§9-1), per feature and metric. A feature without an entry has none: ≥ baseline only. */
 export const FLOORS: Record<string, Record<string, number>> = {
-	model_route: { within1: 0.9 },
 	find_skill: { recall: 0.9 },
 	find_tool: { recall: 0.95 },
 };
