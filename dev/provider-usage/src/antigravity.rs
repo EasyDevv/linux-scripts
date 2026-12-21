@@ -165,13 +165,17 @@ pub fn outcome_from_json(key: String, json: &Value) -> ProbeOutcome {
     if windows.is_empty() {
         return unknown(key, "empty");
     }
-    let exhausted = windows.iter().any(|w| w.used_percent >= 100.0);
-    let reset_at = windows
-        .iter()
-        .filter(|w| w.used_percent >= 100.0)
-        .filter_map(|w| w.reset_at)
-        .min()
-        .or_else(|| windows.iter().filter_map(|w| w.reset_at).min());
+    let exhausted = all_groups_exhausted(&windows);
+    let reset_at = if exhausted {
+        windows
+            .iter()
+            .filter(|w| w.used_percent >= 100.0)
+            .filter_map(|w| w.reset_at)
+            .min()
+    } else {
+        None
+    }
+    .or_else(|| windows.iter().filter_map(|w| w.reset_at).min());
     ProbeOutcome {
         plan: None,
         cache_key: key,
@@ -192,6 +196,24 @@ pub fn outcome_from_json(key: String, json: &Value) -> ProbeOutcome {
         renews_at: None,
         spend_days: None,
     }
+}
+
+/// Quota groups are independent (Gemini vs Claude and GPT), so the account is
+/// exhausted only when every reported group has a spent window. Single-group
+/// windows carry no prefix and fall into one group (`""`).
+fn all_groups_exhausted(windows: &[UsageWindow]) -> bool {
+    let mut groups = std::collections::BTreeMap::<&str, bool>::new();
+    for window in windows {
+        let group = window
+            .name
+            .rsplit_once(' ')
+            .map_or("", |(prefix, _)| prefix);
+        let full = groups.entry(group).or_insert(false);
+        if window.used_percent >= 100.0 {
+            *full = true;
+        }
+    }
+    !groups.is_empty() && groups.values().all(|&full| full)
 }
 
 fn unknown(cache_key: String, reason: &str) -> ProbeOutcome {
@@ -426,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn exhausted_when_every_window_is_spent_or_any_is_full() {
+    fn exhausted_when_a_window_in_the_only_group_is_full() {
         let json = usage(json!([{
             "name": "Gemini Models",
             "buckets": [
@@ -438,6 +460,52 @@ mod tests {
         assert_eq!(outcome.state, ProviderState::Exhausted);
         assert_eq!(outcome.reason.as_deref(), Some("window"));
         assert_eq!(outcome.reset_at, parse_iso_unix(WEEKLY_RESET));
+    }
+
+    #[test]
+    fn available_when_only_one_group_is_exhausted() {
+        let json = usage(json!([
+            {
+                "name": "Gemini Models",
+                "buckets": [
+                    { "id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.56, "reset_time": WEEKLY_RESET },
+                    { "id": "gemini-5h", "window": "5h", "remaining_fraction": 0.95, "reset_time": FIVE_H_RESET }
+                ]
+            },
+            {
+                "name": "Claude and GPT models",
+                "buckets": [
+                    { "id": "3p-weekly", "window": "weekly", "remaining_fraction": 0.45, "reset_time": WEEKLY_RESET },
+                    { "id": "3p-5h", "window": "5h", "remaining_fraction": 0.0, "reset_time": FIVE_H_RESET }
+                ]
+            }
+        ]));
+        let outcome = outcome_from_json("google-ai:lemon:x".into(), &json);
+        assert_eq!(outcome.state, ProviderState::Available);
+        assert_eq!(outcome.reason, None);
+    }
+
+    #[test]
+    fn exhausted_when_every_group_has_a_spent_window() {
+        let json = usage(json!([
+            {
+                "name": "Gemini Models",
+                "buckets": [
+                    { "id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.0, "reset_time": WEEKLY_RESET },
+                    { "id": "gemini-5h", "window": "5h", "remaining_fraction": 0.95, "reset_time": FIVE_H_RESET }
+                ]
+            },
+            {
+                "name": "Claude and GPT models",
+                "buckets": [
+                    { "id": "3p-weekly", "window": "weekly", "remaining_fraction": 0.45, "reset_time": WEEKLY_RESET },
+                    { "id": "3p-5h", "window": "5h", "remaining_fraction": 0.0, "reset_time": FIVE_H_RESET }
+                ]
+            }
+        ]));
+        let outcome = outcome_from_json("google-ai:lemon:x".into(), &json);
+        assert_eq!(outcome.state, ProviderState::Exhausted);
+        assert_eq!(outcome.reason.as_deref(), Some("window"));
     }
 
     #[test]

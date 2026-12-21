@@ -725,6 +725,13 @@
       ],
       "reason": "Builds idlewatch.c on demand into ~/.cache/idlewatch and runs it.",
       "description": "Wayland(ext-idle-notify v2)에서 키보드·마우스 입력이 멈춘 시각과 다시 시작된 시각을 한 줄씩 출력한다."
+    },
+    {
+      "name": "openrouter-drift",
+      "mode": "symlink",
+      "category": "ai",
+      "target": "ai/openrouter-drift.py",
+      "description": "pi의 models.json OpenRouter provider 라우팅 드리프트를 읽기 전용으로 점검하고 상태 JSON과 데스크톱 알림을 남긴다."
     }
   ]
 }

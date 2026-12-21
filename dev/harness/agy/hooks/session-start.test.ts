@@ -169,7 +169,7 @@ describe("session-start roles summary", () => {
 			path,
 			JSON.stringify({
 				generatedAt,
-				bindings: { worker: "coding", lead: "@main" },
+				bindings: { worker: "worker", lead: "@main" },
 				reviewPolicy: { mode: "manual" },
 				main: {
 					routes: [{ harness: "agy", model: "claude-opus-5-5", effort: "high", tier: "sub_known" }],

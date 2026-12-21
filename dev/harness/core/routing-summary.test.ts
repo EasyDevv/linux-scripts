@@ -16,7 +16,7 @@ const NOW = 1_800_000_000;
 function fixture(generatedAt = NOW - 60): RoutingSummary {
 	return {
 		generatedAt,
-		bindings: { worker: "coding", lead: "@main" },
+		bindings: { worker: "worker", lead: "@main" },
 		reviewPolicy: { mode: "manual", rebuttal: "main_orchestrator" },
 		main: {
 			status: "ok",
@@ -42,7 +42,7 @@ function fixture(generatedAt = NOW - 60): RoutingSummary {
 				],
 			},
 			{
-				id: "coding",
+				id: "worker",
 				effort: { min: "low", max: "high" },
 				status: "ok",
 				routes: [
@@ -54,17 +54,17 @@ function fixture(generatedAt = NOW - 60): RoutingSummary {
 			},
 			{ id: "image", effort: { min: "low", max: "high" }, status: "exhausted", routes: [] },
 			{
-				id: "code_review",
+				id: "critic",
 				effort: { min: "medium", max: "xhigh" },
 				status: "escalated",
 				runsAs: "@main",
 				routes: [{ harness: "pi", model: "x/y", effort: "xhigh", tier: "prepaid" }],
 			},
 			{
-				id: "deep_coding",
+				id: "deep_worker",
 				effort: { min: "medium", max: "xhigh" },
 				status: "escalated",
-				runsAs: "coding",
+				runsAs: "worker",
 				routes: [{ harness: "pi", model: "z/w", effort: "high", tier: "prepaid" }],
 			},
 		],
@@ -76,7 +76,7 @@ describe("formatSummary", () => {
 	test("fresh snapshot: main line, review policy, one line per role, delegate line", () => {
 		const text = formatSummary(fixture(), NOW);
 		const lines = text.split("\n");
-		expect(lines[0]).toStartWith("Orchestration roles (dashboard snapshot, 1 min old; worker=coding lead=@main)");
+		expect(lines[0]).toStartWith("Orchestration roles (dashboard snapshot, 1 min old; worker=worker lead=@main)");
 		expect(text).not.toContain("[stale]");
 		expect(lines).toContain(
 			"Main session: agy claude-opus-5-5 high@lemon (sub_known) > pi anthropic/claude-opus-5-5 max (sub_unknown)",
@@ -86,11 +86,11 @@ describe("formatSummary", () => {
 			"- explorer off..medium: pi openrouter/deepseek/deepseek-v4.1-flash-1214 medium [prepaid] arena #3",
 		);
 		expect(lines).toContain(
-			"- coding low..high: agy gemini-helium high [harvest +42%] > agy gemini-4-neon high [sub_known] > pi opencode-go/deepseek-v4.1-flash high [sub_unknown]",
+			"- worker low..high: agy gemini-helium high [harvest +42%] > agy gemini-4-neon high [sub_known] > pi opencode-go/deepseek-v4.1-flash high [sub_unknown]",
 		);
 		expect(lines).toContain("- image low..high (EXHAUSTED)");
-		expect(lines).toContain("- code_review medium..xhigh (falls back to main): pi x/y xhigh [prepaid]");
-		expect(lines).toContain("- deep_coding medium..xhigh (escalates to coding): pi z/w high [prepaid]");
+		expect(lines).toContain("- critic medium..xhigh (falls back to main): pi x/y xhigh [prepaid]");
+		expect(lines).toContain("- deep_worker medium..xhigh (escalates to worker): pi z/w high [prepaid]");
 		expect(lines.at(-1)).toBe("Delegate: dash delegate --role <id> [--effort <e>] TASK");
 		expect(text).not.toContain("never-shown");
 		expect(text).not.toContain("fourth-route");
