@@ -73,11 +73,14 @@ function fixture(generatedAt = NOW - 60): RoutingSummary {
 }
 
 describe("formatSummary", () => {
-	test("fresh snapshot: main line, review policy, one line per role, delegate line", () => {
+	test("fresh snapshot: autopilot on by default, main line, review policy, one line per role, delegate line", () => {
 		const text = formatSummary(fixture(), NOW);
 		const lines = text.split("\n");
 		expect(lines[0]).toStartWith("Orchestration roles (dashboard snapshot, 1 min old; worker=worker lead=@main)");
 		expect(text).not.toContain("[stale]");
+		expect(lines).toContain(
+			"Autopilot: on (follow ~/.agents/orchestration/skills/autopilot/SKILL.md automatically for non-trivial work)",
+		);
 		expect(lines).toContain(
 			"Main session: agy claude-opus-5-5 high@lemon (sub_known) > pi anthropic/claude-opus-5-5 max (sub_unknown)",
 		);
@@ -96,6 +99,22 @@ describe("formatSummary", () => {
 		expect(text).not.toContain("fourth-route");
 		// slack is the only percentage shown
 		expect(text.match(/%/g)?.length).toBe(1);
+	});
+
+	test("autopilot off: plain Main + Worker mode without playbooks, review policy, or other roles", () => {
+		const text = formatSummary({ ...fixture(), autopilot: false }, NOW);
+		const lines = text.split("\n");
+		expect(lines).toContain(
+			"Autopilot: off (plain Main + Worker mode; skip playbooks and multi-role orchestration unless /autopilot is invoked)",
+		);
+		expect(lines).toContain(
+			"Main session: agy claude-opus-5-5 high@lemon (sub_known) > pi anthropic/claude-opus-5-5 max (sub_unknown)",
+		);
+		expect(text).not.toContain("Review policy:");
+		expect(text).toContain("- worker low..high:");
+		expect(text).not.toContain("- explorer");
+		expect(text).not.toContain("- critic");
+		expect(lines.at(-1)).toBe("Delegate: dash delegate --role worker [--effort <e>] TASK");
 	});
 
 	test("31-minute-old snapshot is marked [stale]", () => {
@@ -130,7 +149,7 @@ describe("formatSummary", () => {
 		const lines = text.split("\n");
 		expect(lines.at(-2)).toBe("…");
 		expect(lines.at(-1)).toStartWith("Delegate:");
-		expect(lines[1]).toStartWith("Main session:");
+		expect(lines[2]).toStartWith("Main session:");
 		for (const line of lines.filter((l) => l.startsWith("- role_"))) {
 			expect(line).toEndWith("[harvest +10%]");
 		}

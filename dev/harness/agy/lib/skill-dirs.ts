@@ -133,7 +133,7 @@ export function pluginSkillPaths(home: string): string[] {
 	const paths: string[] = [];
 	const manualDir = join(resolvedHome, ".agents", "skills");
 	if (isDirFollow(manualDir)) paths.push(manualDir);
-	const crewDir = join(resolvedHome, ".agents", "skills-crew");
+	const crewDir = join(resolvedHome, ".agents", "orchestration", "skills");
 	if (isDirFollow(crewDir)) paths.push(crewDir);
 	paths.push(...skillDirsUnder(join(resolvedHome, ".agents", "skills-routed")));
 	// Shared library a project links into its skills-routed: agy skips project-scope skills that resolve

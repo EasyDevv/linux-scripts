@@ -30,6 +30,7 @@ export interface SummaryEntry {
 
 export interface RoutingSummary {
 	generatedAt?: number;
+	autopilot?: boolean;
 	bindings?: { worker?: string; lead?: string };
 	reviewPolicy?: { mode?: string; rebuttal?: string };
 	main?: SummaryEntry;
@@ -152,25 +153,31 @@ export function formatSummary(
 	const age = generatedAt === undefined ? undefined : Math.max(0, nowSecs - generatedAt);
 	const stale = age === undefined || age > STALE_AFTER_SECS;
 	const ageText = age === undefined ? "age unknown" : `${Math.floor(age / 60).toString()} min old`;
+	const autopilotOn = summary.autopilot !== false;
 	const worker = str(summary.bindings?.worker);
 	const lead = str(summary.bindings?.lead);
 	const bindings = [worker && `worker=${worker}`, lead && `lead=${lead}`].filter(Boolean).join(" ");
 
 	const head = [
 		`Orchestration roles${stale ? " [stale]" : ""} (dashboard snapshot, ${ageText}${bindings ? `; ${bindings}` : ""})`,
+		autopilotOn
+			? "Autopilot: on (follow ~/.agents/orchestration/skills/autopilot/SKILL.md automatically for non-trivial work)"
+			: "Autopilot: off (plain Main + Worker mode; skip playbooks and multi-role orchestration unless /autopilot is invoked)",
 	];
 	const main = routesOf(summary.main, MAIN_ROUTES, "(", ")");
 	if (main.length > 0) head.push(`Main session: ${main.join(" > ")}`);
 	const mode = str(summary.reviewPolicy?.mode);
-	if (mode) {
+	if (autopilotOn && mode) {
 		const rebuttal = str(summary.reviewPolicy?.rebuttal);
 		head.push(`Review policy: ${mode}${rebuttal ? ` (rebuttal: ${rebuttal})` : ""}`);
 	}
-	const roles = (Array.isArray(summary.roles) ? summary.roles : [])
-		.filter((role): role is SummaryEntry => typeof role === "object" && role !== null)
-		.map(roleLine);
+	const workerId = worker ?? "worker";
+	const allRoles = (Array.isArray(summary.roles) ? summary.roles : []).filter(
+		(role): role is SummaryEntry => typeof role === "object" && role !== null,
+	);
+	const roles = (autopilotOn ? allRoles : allRoles.filter((role) => str(role.id) === workerId)).map(roleLine);
 
-	const tail = [DELEGATE_LINE];
+	const tail = [autopilotOn ? DELEGATE_LINE : `Delegate: dash delegate --role ${workerId} [--effort <e>] TASK`];
 	const reserve = bytes(tail.join("\n")) + bytes(ELLIPSIS) + 2;
 	const body = fitLines([...head, ...roles], Math.max(0, maxBytes - reserve));
 	const lines = body.length < head.length + roles.length ? [...body, ELLIPSIS, ...tail] : [...body, ...tail];

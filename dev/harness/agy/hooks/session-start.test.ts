@@ -162,20 +162,21 @@ describe("session-start", () => {
 describe("session-start roles summary", () => {
 	const NOW = 1_800_000_000;
 
-	function writeSummary(generatedAt: number, roles = 2): string {
+	function writeSummary(generatedAt: number, roles = 2, autopilot = true): string {
 		mkdirSync(orchDir, { recursive: true });
 		const path = join(orchDir, "summary.json");
 		writeFileSync(
 			path,
 			JSON.stringify({
 				generatedAt,
+				autopilot,
 				bindings: { worker: "worker", lead: "@main" },
 				reviewPolicy: { mode: "manual" },
 				main: {
 					routes: [{ harness: "agy", model: "claude-opus-5-5", effort: "high", tier: "sub_known" }],
 				},
 				roles: Array.from({ length: roles }, (_, i) => ({
-					id: `role_${i.toString()}`,
+					id: i === 0 ? "worker" : `role_${i.toString()}`,
 					effort: { min: "low", max: "high" },
 					status: "ok",
 					routes: [{ harness: "pi", model: `p/model-${"m".repeat(60)}`, effort: "high", tier: "prepaid" }],
@@ -213,13 +214,25 @@ describe("session-start roles summary", () => {
 		expect(rules).not.toContain("Main session:");
 		const summary = out.injectSteps![1]!.systemMessage.systemMessage;
 		expect(summary).toStartWith("Orchestration roles (dashboard snapshot, 1 min old");
+		expect(summary).toContain("Autopilot: on");
 		expect(summary).toContain("Main session: agy claude-opus-5-5 high (sub_known)");
-		expect(summary).toContain("- role_0 low..high: pi");
+		expect(summary).toContain("- worker low..high: pi");
+		expect(summary).toContain("- role_1 low..high: pi");
 		expect(summary.split("\n").at(-1)).toBe("Delegate: dash delegate --role <id> [--effort <e>] TASK");
 		// benchmarks {} has no fetchedAt: one background refresh, rate-limited on the next session
 		expect(refresh.calls).toBe(1);
 		run("conv-s2", refresh);
 		expect(refresh.calls).toBe(1);
+	});
+
+	test("autopilot off narrows the summary to Main + Worker", () => {
+		writeSummary(NOW - 60, 2, false);
+		const out = run("conv-s-off");
+		const summary = out.injectSteps![0]!.systemMessage.systemMessage;
+		expect(summary).toContain("Autopilot: off");
+		expect(summary).toContain("- worker low..high: pi");
+		expect(summary).not.toContain("- role_1");
+		expect(summary).not.toContain("Review policy:");
 	});
 
 	test("a 31-minute-old snapshot is marked [stale]; no rules still injects the summary", () => {

@@ -137,9 +137,9 @@ describe("pluginSkillPaths / syncPluginJson", () => {
 		expect(removePluginJsonSkills(pluginDir)).toBe(false);
 	});
 
-	test("appends skills-crew after manual skills and before routed ones", () => {
+	test("appends orchestration/skills after manual skills and before routed ones", () => {
 		const manual = join(home, ".agents", "skills");
-		const crew = join(home, ".agents", "skills-crew");
+		const crew = join(home, ".agents", "orchestration", "skills");
 		const routed = join(home, ".agents", "skills-routed");
 		writeSkill(join(manual, "manual-cmd"), "manual-cmd");
 		writeSkill(join(crew, "interrogate"), "interrogate");

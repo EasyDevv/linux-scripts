@@ -5,7 +5,7 @@
  * - decision claimed it (find_skill on a prompt or a file touch: `state.skills`), or
  * - the person typed `/<name>` (manual use), or
  * - decision was down when the turn was routed (fail-open, like pi's fallback hints).
- * Manual skills (`~/.agents/skills`), crew skills (`~/.agents/skills-crew`), and other files in a skill folder are never gated.
+ * Manual skills (`~/.agents/skills`), orchestration skills (`~/.agents/orchestration/skills`), and other files in a skill folder are never gated.
  */
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";

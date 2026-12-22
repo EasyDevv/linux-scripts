@@ -2,7 +2,7 @@
   "name": "agents-bridge",
   "skills": [
     "/home/easydev/.agents/skills",
-    "/home/easydev/.agents/skills-crew",
+    "/home/easydev/.agents/orchestration/skills",
     "/home/easydev/.agents/skills-routed/agent-meta",
     "/home/easydev/.agents/skills-routed/build",
     "/home/easydev/.agents/skills-routed/git",

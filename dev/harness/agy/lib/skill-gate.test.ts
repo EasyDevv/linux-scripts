@@ -35,7 +35,7 @@ describe("routedSkillOf", () => {
 		const opt = skill(join(home, ".agents", "skills-optional", "web", "site-to-design"));
 		const own = skill(join(repo, ".agents", "skills-routed", "build-providers"));
 		const manual = skill(join(home, ".agents", "skills", "eli5"));
-		const crew = skill(join(home, ".agents", "skills-crew", "interrogate"));
+		const crew = skill(join(home, ".agents", "orchestration", "skills", "interrogate"));
 		mkdirSync(join(repo, ".agents", "skills-routed", "web"), { recursive: true });
 		symlinkSync(
 			join(home, ".agents", "skills-optional", "web", "site-to-design"),
