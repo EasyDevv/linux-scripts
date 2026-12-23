@@ -30,6 +30,9 @@ stdout. `droid version --json` prints `{"contract":2}`; a caller that needs more
 | `connect --model M --wait 40m [--every 1m]` | `serial` until found; attempt k uses `--recover` when k%5==0; exit 3 when the wait runs out | `serial`, `attempts` |
 | `connect --model M --port P` | `P` is `PORT` or `IP:PORT` (port alone uses the last IP); connect, check the model, save the endpoint; on mismatch disconnect, exit 3 | `serial` |
 | `pair --code C [--port P] --model M` | `adb pair` (P from mdns `_adb-tls-pairing` when omitted), then find the connect endpoint up to 8×1 s | `serial` |
+| `emu start --avd A [--port 5554] [--window] [--gpu G] [--dns IP] [--timeout 180s] [--cold]` | ready to use by the fastest way: resume a paused one, load the snapshot (rolls the disk back to it), else boot cold and save one (`--cold`: neither load nor save); the snapshot is remade when the emulator, AVD config or flags change; clock set from the host; exit 3 names the crash cause from the log | `serial`, `started`, `how`, `ms` |
+| `emu pause [--idle 10m] [--port 5554]` | freeze the guest (no CPU) and stop it after `--idle` without a droid call; any device command wakes it first. Raw `adb` to a paused emulator hangs: use `droid adb` or `emu start` | `serial`, `idleMs` |
+| `emu stop` / `emu status` `[--port 5554]` | stop it; status: 0 ready or paused, 3 not (with the crash cause) | `serial`, `stopped` / `serial`, `paused` |
 | `lock [--wait 120s]` | 0 unlocked; 2 still locked after the wait (polls every 2 s); never types a PIN | `locked`, `waitedMs` |
 | `adb [--serial S\|--model M] [--timeout 120s] -- ARGS…` | runs `adb [-s S] ARGS…`; `start-server` inside a systemd service (`$INVOCATION_ID`) runs in its own `systemd-run --user --scope` | — (passthrough) |
 | `dump [--text]` | screen XML from the resident NodeDump server, else `uiautomator dump` | XML (`--text`: one node line per node) |

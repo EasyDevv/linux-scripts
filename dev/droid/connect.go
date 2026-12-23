@@ -525,7 +525,7 @@ func adbCmd(o opts, r Runner) error {
 	}
 	serial := o.val["serial"]
 	if serial == "" && o.val["model"] != "" {
-		d, err := pickDevice(o, r)
+		d, err := device(o, r)
 		if err != nil {
 			return err
 		}

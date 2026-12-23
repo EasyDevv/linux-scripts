@@ -27,6 +27,8 @@ const usage = `droid <command> [--serial S] [--delay 700ms] [--settle 4s] [--sho
 
   version [--json]                the contract number callers check
   connect [--pair IP:PORT CODE]   find the device (mdns), connect, say why not
+  emu start --avd NAME [--window] [--gpu M] [--dns IP] [--cold]   ready to use: resume, snapshot or boot
+  emu pause [--idle 10m] | stop | status   pause frees the CPU, any call wakes it, stops when idle
   awake [--idle 10m]              keep the screen on while droid calls keep coming; restores itself
   rest                            restore the screen timeout now
   state                           screen, lock, top activity, keyboard in one line
@@ -40,7 +42,7 @@ const usage = `droid <command> [--serial S] [--delay 700ms] [--settle 4s] [--sho
   media push <dir> <files...>     e.g. Pictures/Test: push, index for pickers, count
   media rm <dir>                  delete the dir and its media rows
 
-After an action droid waits --delay, then dumps once (~2 s); --settle 4s dumps until two agree.
+After an action droid waits --delay (100ms on an emulator), then dumps once; --settle 4s dumps until two agree.
 A node line is: label  (x,y to tap)  Class  flags. Exit 2: not on screen; 3: device/adb problem.`
 
 type opts struct {
@@ -52,7 +54,8 @@ type opts struct {
 }
 
 var valued = map[string]bool{"serial": true, "settle": true, "delay": true, "shot": true, "nth": true, "max": true, "text": true, "activity": true, "timeout": true, "pair": true, "idle": true,
-	"model": true, "port": true, "code": true, "wait": true, "every": true, "segment": true, "dir": true, "pkg": true, "size": true, "bitrate": true}
+	"model": true, "port": true, "code": true, "wait": true, "every": true, "segment": true, "dir": true, "pkg": true, "size": true, "bitrate": true,
+	"avd": true, "gpu": true, "dns": true}
 
 func parse(args []string) (opts, error) {
 	o := opts{val: map[string]string{}, flag: map[string]bool{}, delay: 700 * time.Millisecond}
@@ -204,10 +207,17 @@ func run(cmd string, o opts, r Runner) error {
 		return pairCmd(o, r)
 	case "adb":
 		return adbCmd(o, r)
+	case "emu":
+		return emuCmd(o, r)
 	}
 	d, err := device(o, r)
 	if err != nil {
 		return err
+	}
+	// An emulator runs with animations off and NodeDump itself waits for 200 ms of quiet, so the
+	// phone's head start is wasted there.
+	if strings.HasPrefix(d.Serial, "emulator-") && o.val["delay"] == "" {
+		o.delay = 100 * time.Millisecond
 	}
 	switch cmd {
 	case "state":
@@ -271,7 +281,11 @@ func run(cmd string, o opts, r Runner) error {
 }
 
 func device(o opts, r Runner) (Device, error) {
-	return pickDevice(o, r)
+	d, err := pickDevice(o, r)
+	if err != nil {
+		return d, err
+	}
+	return d, emuTouch(d)
 }
 
 // plainDevice: --serial, then $ANDROID_SERIAL, then the only ready device. connect.go's
