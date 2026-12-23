@@ -1,13 +1,14 @@
 /**
- * PreToolUse hook: local routed-skill read gate (`lib/skill-gate.ts`) for interactive sessions,
- * and shared worker deny policy (`workerPreTool`) for delegated workers. Zero decision HTTP calls.
+ * PreToolUse hook: local routed-skill read gate (`lib/skill-gate.ts`) and in-process guard
+ * (`core/local-guard.ts`) for interactive sessions, and shared worker deny policy (`workerPreTool`) for delegated workers. Zero decision HTTP calls.
  */
 import { homedir } from "node:os";
+import { localGuard } from "../../core/local-guard.ts";
 import { workerDenyReason } from "../../core/worker-deny.ts";
 import { cwdOf, runHook, type HookInput } from "../lib/io.ts";
 import { expandHome, gateRead, skillPathsIn } from "../lib/skill-gate.ts";
 import { loadState, withState } from "../lib/state.ts";
-import { toDaemon } from "../lib/tools.ts";
+import { toDaemon, toOverwrite } from "../lib/tools.ts";
 
 export interface PreToolDeps {
 	/** Home for the routed-skill roots (tests). */
@@ -53,7 +54,15 @@ export async function handlePreTool(input: HookInput, deps: PreToolDeps = {}): P
 		return { decision: "deny", reason: blocked.reason };
 	}
 
-	return {};
+	const guarded = localGuard("agy", mapped.tool, mapped.args, cwd);
+	if (!guarded) return {};
+	const overwrite = guarded.action === "rewrite" ? toOverwrite(call, guarded.args) : undefined;
+	if (guarded.action === "rewrite" && !overwrite) return {};
+	withState(input.conversationId, (state) => {
+		if (guarded.notice) state.notices.push(guarded.notice);
+		if (overwrite && guarded.message) state.pending.push(guarded.message);
+	});
+	return guarded.action === "deny" ? { decision: "deny", reason: guarded.message } : overwrite ? { overwrite } : {};
 }
 
 /** A delegated worker's only hook work: the shared worker deny policy on shell commands (agy's own

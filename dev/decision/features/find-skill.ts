@@ -29,6 +29,8 @@ export interface FindSkillPrompt {
 	kinds: Record<CatalogEntry["kind"], string>;
 	choose: { noneLabel: string; noneDescription: string; instructions: string };
 	apply: { instructions: string; true: string; false: string };
+	/** Judging rules shared by every apply question, sent once in the state instead of once per candidate. */
+	policy?: string;
 	limits: {
 		chooseDescriptionChars: number;
 		applyDescriptionChars: number;
@@ -313,6 +315,7 @@ function stateOf(input: FindSkillInput, prompt: FindSkillPrompt): JsonObject {
 		request: input.prompt,
 		conversation_excerpt: input.history ? input.history.slice(-prompt.limits.historyChars) : null,
 		environment: { cwd: input.cwd ?? null },
+		...(prompt.policy ? { judging_policy: prompt.policy } : {}),
 	};
 }
 

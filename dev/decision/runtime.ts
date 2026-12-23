@@ -12,7 +12,12 @@ import { type Backend, Engine } from "./engine.ts";
 import { FileBudget, FileLog } from "./state.ts";
 
 export const DEFAULT_PORT = 45130;
-export const CONFIG_PATH = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "decision", "config.json");
+/** `$DECISION_CONFIG` names the config file alone, so a scratch daemon keeps the real model catalog and credentials. */
+export function configPath(env: Readonly<Record<string, string | undefined>> = process.env): string {
+	return env.DECISION_CONFIG || join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "decision", "config.json");
+}
+
+export const CONFIG_PATH = configPath();
 
 export interface DaemonConfig {
 	port: number;

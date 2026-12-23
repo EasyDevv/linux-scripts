@@ -34,6 +34,16 @@ function makeInput(name: string, args: Record<string, unknown>, conversationId =
 }
 
 describe("pre-tool", () => {
+	test("denies a whole-home search and rewrites pkill -f in-process", async () => {
+		expect(await handlePreTool(makeInput("run_command", { CommandLine: "find ~ -name x" }))).toMatchObject({
+			decision: "deny",
+		});
+		expect(await handlePreTool(makeInput("run_command", { CommandLine: "pkill -f vite" }))).toEqual({
+			overwrite: { CommandLine: "pkill -A -f vite" },
+		});
+		expect(loadState("conv-pre").pending).toHaveLength(1);
+	});
+
 	test("makes zero decision HTTP calls for bash, read, edit, and write", async () => {
 		let hits = 0;
 		const server = Bun.serve({

@@ -4,11 +4,11 @@
  * Which classifiers exist comes from the central model catalog (`dev/models-catalog`, written by
  * the dashboard server, the same list Settings › Models shows); pi-ai's built-in list only covers
  * a machine whose catalog is missing, because it trails OpenRouter (it lacked `pplx-decider-v1.3`).
- * pi-ai still runs the call and the credentials come from the central auth store.
+ * pi-ai still runs the call and the credentials come from `auth.ts`.
  *
  * Default ladder: the newest Jev on OpenRouter (`typesafe/jev-X.Y`, paid per token). OpenCode Zen's Jev SKUs
  * are no longer in the default (261018, the owner's call); `config.json` `backends` (the dashboard's
- * Settings › Models › Jev) pins an explicit ladder instead, tried in order. Only decision models
+ * Settings › Models › Decision Model) pins an explicit ladder instead, tried in order. Only decision models
  * answer: there is no chat-model fallback, so a ladder with no answer means `unavailable` and every
  * harness changes nothing.
  */

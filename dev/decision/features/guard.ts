@@ -431,7 +431,7 @@ export function guardCall(command: string, home = homedir(), ctx: CallContext = 
 		});
 	}
 	const wide = wideSearch(groups, home);
-	if (wide !== undefined) return wideDenied(wide, `add -maxdepth ${MAX_DEPTH} / --max-depth ${MAX_DEPTH}, or `);
+	if (wide !== undefined) return wideDenied(wide, `add -maxdepth ${MAX_DEPTH} / --max-depth ${MAX_DEPTH}, `);
 	const rules: GuardRule[] = [];
 	const splices: Splice[] = [];
 	/** For the model: what changed and why. */

@@ -1,0 +1,523 @@
+{
+	"schema": 1,
+	"feature": "find_skill",
+	"version": "v8",
+	"against": "v7",
+	"backend": "openrouter/typesafe/jev-1.14",
+	"ladder": [
+		"openrouter/typesafe/jev-1.14"
+	],
+	"casesPath": "/home/easydev/.local/share/scripts/dev/decision/evals/find_skill.jsonl",
+	"generatedAt": "2026-12-23T02:23:14.557Z",
+	"candidate": {
+		"summary": {
+			"version": "v8",
+			"cases": 8,
+			"answered": 8,
+			"unavailable": 0,
+			"skipped": 0,
+			"invalid": 0,
+			"metrics": {
+				"delegate": 1,
+				"answered": 1,
+				"exact": 0,
+				"recall": 0.6666666666666666,
+				"precision": 0.7291666666666666,
+				"coverage": 1
+			},
+			"latency": {
+				"p50": 214,
+				"p95": 260,
+				"n": 8
+			},
+			"costUsd": 0.0035917560000000006,
+			"calibratedShare": 1,
+			"backends": {
+				"openrouter/typesafe/jev-1.14": 8
+			}
+		},
+		"outcomes": [
+			{
+				"index": 0,
+				"prompt": "svelte 컴포넌트에서 $effect가 몇 초마다 리셋돼",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": [
+						"frontend-consistency",
+						"svelte-effects"
+					],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 0.3333333333333333,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0.00044902200000000004,
+				"status": "routed",
+				"latencyMs": 243,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 1,
+				"prompt": "다이얼로그 열 때마다 입력값이 폴링 때문에 원래 값으로 되돌아가. untrack 써야 하나?",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": [
+						"frontend-consistency",
+						"svelte-effects"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 0.3333333333333333,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0.00044965200000000004,
+				"status": "routed",
+				"latencyMs": 260,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 2,
+				"prompt": "SvelteKit 라우트에 툴바와 배지 추가하고 rune 상태로 바꿔줘",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": [
+						"frontend-consistency",
+						"svelte-effects"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 0.3333333333333333,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0.00044927400000000005,
+				"status": "routed",
+				"latencyMs": 204,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 3,
+				"prompt": "Add a retry button to the settings dialog in our Svelte app",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": [
+						"frontend-consistency",
+						"svelte-effects"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 0.3333333333333333,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0.00044868600000000006,
+				"status": "routed",
+				"latencyMs": 214,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 4,
+				"prompt": "당근에서 RTX 3090 시세 수집해줘",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browse-site\",\"path\":\"/home/easydev/.agents/skills-routed/web/browse-site/SKILL.md\",\"description\":\"Site collection — 당근 daangn, 번개장터, 중고나라, 2CPU, 다나와, 디시, R…",
+				"costUsd": 0.00044881200000000004,
+				"status": "routed",
+				"latencyMs": 212,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 5,
+				"prompt": "CGV 용산 취소표 좌석 확인해줘",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browser\",\"path\":\"/home/easydev/.agents/skills-routed/web/browser/SKILL.md\",\"description\":\"Fetch, scrape, or render a web page with the `browser` CLI (headl…",
+				"costUsd": 0.0004487700000000001,
+				"status": "routed",
+				"latencyMs": 239,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 6,
+				"prompt": "Collect the top posts from this Reddit thread and summarize",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browse-site\",\"path\":\"/home/easydev/.agents/skills-routed/web/browse-site/SKILL.md\",\"description\":\"Site collection — 당근 daangn, 번개장터, 중고나라, 2CPU, 다나와, 디시, R…",
+				"costUsd": 0.0004485600000000001,
+				"status": "routed",
+				"latencyMs": 210,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 7,
+				"prompt": "로그인이 필요한 페이지를 로그인 세션 저장해서 읽어와줘",
+				"expected": {
+					"skills": [
+						"browser"
+					],
+					"rules": [],
+					"delegate": {
+						"browser": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browser\",\"path\":\"/home/easydev/.agents/skills-routed/web/browser/SKILL.md\",\"description\":\"Fetch, scrape, or render a web page with the `browser` CLI (headl…",
+				"costUsd": 0.0004489800000000001,
+				"status": "routed",
+				"latencyMs": 225,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			}
+		]
+	},
+	"baseline": {
+		"summary": {
+			"version": "v7",
+			"cases": 8,
+			"answered": 8,
+			"unavailable": 0,
+			"skipped": 0,
+			"invalid": 0,
+			"metrics": {
+				"answered": 1,
+				"exact": 0,
+				"recall": 0.625,
+				"precision": 0.625,
+				"delegate": 1,
+				"coverage": 1
+			},
+			"latency": {
+				"p50": 269,
+				"p95": 348,
+				"n": 8
+			},
+			"costUsd": 0.006034476000000001,
+			"calibratedShare": 1,
+			"backends": {
+				"openrouter/typesafe/jev-1.14": 8
+			}
+		},
+		"outcomes": [
+			{
+				"index": 0,
+				"prompt": "svelte 컴포넌트에서 $effect가 몇 초마다 리셋돼",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": [
+						"frontend-consistency",
+						"svelte-effects"
+					],
+					"delegate": {}
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 0,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0.0007543620000000001,
+				"status": "routed",
+				"latencyMs": 254,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 1,
+				"prompt": "다이얼로그 열 때마다 입력값이 폴링 때문에 원래 값으로 되돌아가. untrack 써야 하나?",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": [
+						"frontend-consistency",
+						"svelte-effects"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 0.3333333333333333,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0.0007549920000000001,
+				"status": "routed",
+				"latencyMs": 264,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 2,
+				"prompt": "SvelteKit 라우트에 툴바와 배지 추가하고 rune 상태로 바꿔줘",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": [
+						"frontend-consistency",
+						"svelte-effects"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 0.3333333333333333,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0.0007546140000000001,
+				"status": "routed",
+				"latencyMs": 241,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 3,
+				"prompt": "Add a retry button to the settings dialog in our Svelte app",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": [
+						"frontend-consistency",
+						"svelte-effects"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 0.3333333333333333,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0.0007540260000000001,
+				"status": "routed",
+				"latencyMs": 348,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 4,
+				"prompt": "당근에서 RTX 3090 시세 수집해줘",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browse-site\",\"path\":\"/home/easydev/.agents/skills-routed/web/browse-site/SKILL.md\",\"description\":\"Site collection — 당근 daangn, 번개장터, 중고나라, 2CPU, 다나와, 디시, R…",
+				"costUsd": 0.0007541520000000001,
+				"status": "routed",
+				"latencyMs": 305,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 5,
+				"prompt": "CGV 용산 취소표 좌석 확인해줘",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browse-site\",\"path\":\"/home/easydev/.agents/skills-routed/web/browse-site/SKILL.md\",\"description\":\"Site collection — 당근 daangn, 번개장터, 중고나라, 2CPU, 다나와, 디시, R…",
+				"costUsd": 0.0007541100000000001,
+				"status": "routed",
+				"latencyMs": 342,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 6,
+				"prompt": "Collect the top posts from this Reddit thread and summarize",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browse-site\",\"path\":\"/home/easydev/.agents/skills-routed/web/browse-site/SKILL.md\",\"description\":\"Site collection — 당근 daangn, 번개장터, 중고나라, 2CPU, 다나와, 디시, R…",
+				"costUsd": 0.0007539000000000001,
+				"status": "routed",
+				"latencyMs": 304,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			},
+			{
+				"index": 7,
+				"prompt": "로그인이 필요한 페이지를 로그인 세션 저장해서 읽어와줘",
+				"expected": {
+					"skills": [
+						"browser"
+					],
+					"rules": [],
+					"delegate": {
+						"browser": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browser\",\"path\":\"/home/easydev/.agents/skills-routed/web/browser/SKILL.md\",\"description\":\"Fetch, scrape, or render a web page with the `browser` CLI (headl…",
+				"costUsd": 0.0007543200000000001,
+				"status": "routed",
+				"latencyMs": 269,
+				"backend": "openrouter/typesafe/jev-1.14",
+				"calibrated": true
+			}
+		]
+	},
+	"verdict": {
+		"mode": "against",
+		"holds": false,
+		"floors": [
+			{
+				"metric": "recall",
+				"floor": 0.9,
+				"value": 0.6666666666666666,
+				"ok": false
+			}
+		],
+		"better": [
+			"recall",
+			"precision"
+		],
+		"worse": [],
+		"guards": [
+			{
+				"name": "p95 latency ms",
+				"base": 348,
+				"value": 260,
+				"ok": true
+			},
+			{
+				"name": "cost USD",
+				"base": 0.006034476000000001,
+				"value": 0.0035917560000000006,
+				"ok": true
+			},
+			{
+				"name": "calibrated share",
+				"base": 1,
+				"value": 1,
+				"ok": true
+			}
+		],
+		"reasons": [
+			"recall 0.667 < floor 0.9"
+		]
+	}
+}

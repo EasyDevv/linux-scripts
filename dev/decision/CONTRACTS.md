@@ -14,9 +14,8 @@ not a to-do list for new work.
 ### agy client (`harness: "agy"`)
 
 - Hooks, not an extension API: `SessionStart` (always-on rules), `PreInvocation` (`invocationNum` 0:
-  `find_skill` on `lastUserInput` + loop prompt event; later calls: queued notices), `PreToolUse`
-  (`guard` call phase, loop call event), `PostToolUse` (path-touch `find_skill {paths}`, guard result
-  phase), `Stop` (auto-lint). Everything reaches the model as an injected `systemMessage` step in the
+  `find_skill` on `lastUserInput`; later calls: queued notices), `PreToolUse` (in-process guard, no
+  HTTP), `PostToolUse` (path-touch `find_skill {paths}`), `Stop` (auto-lint). Everything reaches the model as an injected `systemMessage` step in the
   transcript, or as the tool's `overwriteResult` for a failed call.
 - Tool mapping onto the daemon's names: `run_command {CommandLine}` → `bash {command}`,
   `read_file {Path}` → `read {path}`, `edit_file {Path, Target, Replacement}` → `edit {path, oldText,
@@ -48,6 +47,11 @@ not a to-do list for new work.
   own session id, so `decision audit` can join the log with the transcript).
 - Skips (slash command, acknowledgement, short continuation with history) come from
   `skipReason` in `features/skip.ts`, so every feature skips the same prompts.
+- OpenRouter calls use `OPENROUTER_DEC_API_KEY` only (`auth.ts`: environment, else `~/.config/fish/.env`), so
+  decision usage is counted apart from chat models. Without it the backend fails; it never falls back to
+  `OPENROUTER_API_KEY`. `/health` shows `keyOrigin.openrouter` and `authProblem`.
+- `find_skill` prompt files may set `policy`: judging rules sent once in the state as `judging_policy`
+  instead of inside every candidate's question (v8).
 - `history` is the last two user/assistant exchanges, each clipped to 600 chars. Both clients send it on
   `find_skill` prompt calls: pi from the session branch (`historyExcerpt`), Claude Code
   from `$.session.messages()` on `prompt.submit`, `AskUserQuestion` answers and auto-continuation
@@ -143,11 +147,14 @@ and eval cases) were retired on 261220 (user-confirmed, dashboard plan
 
 ## `POST /v1/find_tool`
 
+- Called only when the model calls pi's `find_tool` tool (261223): per-prompt `auto` is off by default,
+  since 26 of 228 tools it activated were ever called.
 - in: `{userRequest, actionsTaken?: string[], assistantSaid?: string[], inactive: [{name, description}], topK?}`
 - out: `{activate: [{name, p}], done?: number}` — additive only; `done` is advisory.
 
 ## `POST /v1/loop`
 
+- No live client calls this (261222, dashboard plan P6). The endpoint stays for replay only.
 - in: `{sessionId, harness, agentId?, events: [{kind: "prompt", text?} | {kind: "call", tool, args} |
   {kind: "result", tool, args, output, isError} | {kind: "answer", text}]}` — `answer` is a run that
   ended on text alone; `agentId` keeps a subagent's counters apart.
@@ -163,6 +170,10 @@ and eval cases) were retired on 261220 (user-confirmed, dashboard plan
 
 ## `POST /v1/guard`
 
+- Live clients (261223): pi and agy run the call phase in-process through `harness/core/local-guard.ts`,
+  which imports `features/guard.ts`: shell calls in both, and pi's `find`/`grep` tools. No HTTP, no log line.
+  The `result` phase (`edit_hint`, failed paths) and `read`/`edit`/`ls` checks have no live client. The endpoint
+  serves `guard-replay` and `decision eval`; the client notes below describe the shape it accepts.
 - in: `{harness, gateHarness?, sessionId?, cwd?, phase: "call" | "result", tool, args, output?, isError?}`.
   `gateHarness` (guard-replay, `decision eval`) is the harness the call stands for: rules gated on a
   harness read it, while the log keeps `harness: "eval"`. Clients ask
