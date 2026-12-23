@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookInput } from "../lib/io.ts";
+import { skillsCachePath, writeSkillsCache } from "../lib/skill-dirs.ts";
 import { loadState } from "../lib/state.ts";
 import { handleSessionStart, MAX_RULES_BYTES, routingSummaryText, truncateToBytes } from "./session-start.ts";
 
@@ -128,7 +129,7 @@ describe("session-start", () => {
 		expect(truncated).not.toContain("\uFFFD");
 	});
 
-	test("refreshes plugin.json, project skills.json, and cleans old wrappers fail-open without altering hook output", () => {
+	test("reads unflagged skills from install-time skills cache without scanning disk", () => {
 		const manualDir = join(fakeHome, ".agents", "skills");
 		const globalCat = join(fakeHome, ".agents", "skills-routed", "writing", "note");
 		const skillDir = join(projectRoot, ".agents", "skills-routed", "local-skill");
@@ -138,24 +139,28 @@ describe("session-start", () => {
 		writeFileSync(join(globalCat, "SKILL.md"), "---\nname: note\ndescription: Note\n---\nBody\n");
 		writeFileSync(join(skillDir, "SKILL.md"), "---\nname: local-skill\ndescription: Local\n---\nBody\n");
 
-		const oldGlobal = join(stateDir, "routed", "old-cmd");
-		mkdirSync(oldGlobal, { recursive: true });
-		writeFileSync(join(oldGlobal, "SKILL.md"), "---\nname: old-cmd\n---\n<!-- agents-bridge routed wrapper -->\n");
-
-		const out = handleSessionStart(makeInput("conv-4"), {
+		// Without cache file, SessionStart does not scan or rewrite plugin.json / skills.json.
+		const withoutCache = handleSessionStart(makeInput("conv-4-nocache"), {
 			dirs: { user: userDir, project: projectDir },
 			home: fakeHome,
 			pluginDir: fakePluginDir,
 		});
-		expect(out).toEqual({});
-		expect(JSON.parse(readFileSync(join(fakePluginDir, "plugin.json"), "utf8"))).toEqual({
-			name: "agents-bridge",
-			skills: [manualDir, join(fakeHome, ".agents", "skills-routed", "writing")],
+		expect(withoutCache).toEqual({});
+		expect(loadState("conv-4-nocache").notices).toEqual([]);
+		expect(existsSync(join(projectRoot, ".agents", "skills.json"))).toBe(false);
+
+		// Once install writes the skills cache, SessionStart reads it and emits the notice.
+		writeSkillsCache(stateDir, fakeHome, [projectRoot]);
+		expect(existsSync(skillsCachePath(stateDir))).toBe(true);
+		const withCache = handleSessionStart(makeInput("conv-4"), {
+			dirs: { user: userDir, project: projectDir },
+			home: fakeHome,
+			pluginDir: fakePluginDir,
 		});
-		expect(JSON.parse(readFileSync(join(projectRoot, ".agents", "skills.json"), "utf8"))).toEqual({
-			entries: [{ path: ".agents/skills-routed" }],
-		});
-		expect(existsSync(join(stateDir, "routed"))).toBe(false);
+		expect(withCache).toEqual({});
+		expect(loadState("conv-4").notices).toHaveLength(1);
+		expect(loadState("conv-4").notices[0]).toContain("local-skill");
+		expect(loadState("conv-4").notices[0]).toContain("note");
 	});
 });
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { FindSkillResult, GuardResult, LoopResult } from "../lib/client.ts";
+import type { FindSkillResult } from "../lib/client.ts";
 import type { HookInput } from "../lib/io.ts";
 import { loadState, saveState, emptyState } from "../lib/state.ts";
 import { handlePostTool, type PostToolDeps } from "./post-tool.ts";
@@ -42,64 +42,39 @@ function makeInput(name: string, args: Record<string, unknown>, error = "", conv
 }
 
 function makeDeps(overrides: Partial<PostToolDeps> = {}) {
-	const guardCalls: Parameters<PostToolDeps["guard"]>[0][] = [];
 	const touchCalls: Parameters<PostToolDeps["findSkill"]>[] = [];
-	const loopCalls: Parameters<PostToolDeps["loop"]>[0][] = [];
-	const outcomeCalls: Parameters<PostToolDeps["outcome"]>[] = [];
 	const deps: PostToolDeps = {
-		guard: async (req) => {
-			guardCalls.push(req);
-			return undefined;
-		},
 		findSkill: async (req, timeoutMs) => {
 			touchCalls.push([req, timeoutMs]);
 			return undefined;
 		},
-		loop: async (req) => {
-			loopCalls.push(req);
-			return undefined;
-		},
-		outcome: async (...args) => {
-			outcomeCalls.push(args);
-		},
 		ruleDirs: { user: userRulesDir, project: projectRulesDir },
 		...overrides,
 	};
-	return { deps, guardCalls, touchCalls, loopCalls, outcomeCalls };
+	return { deps, touchCalls };
 }
 
 describe("post-tool", () => {
-	test("failed read gets overwriteResult with error first and records notice", async () => {
-		const err = "File not found: missing.txt";
-		const { deps, guardCalls, touchCalls, loopCalls } = makeDeps({
-			guard: async (req) => {
-				guardCalls.push(req);
-				return {
-					status: "routed",
-					action: "hint",
-					rules: ["path_resolve"],
-					message: "Did you mean present.txt?",
-					notice: "path hint shown",
-				} satisfies GuardResult;
+	test("bash calls and failed reads make zero HTTP calls (no guard/loop/outcome)", async () => {
+		const paths: string[] = [];
+		const server = Bun.serve({
+			port: 0,
+			fetch: (req) => {
+				paths.push(new URL(req.url).pathname);
+				return Response.json({ status: "routed" });
 			},
 		});
-
-		const out = await handlePostTool(makeInput("read_file", { Path: "missing.txt" }, err), deps);
-
-		expect(out).toEqual({ overwriteResult: `${err}\n\nDid you mean present.txt?` });
-		expect(guardCalls).toHaveLength(1);
-		expect(guardCalls[0]).toMatchObject({
-			phase: "result",
-			tool: "read",
-			output: err,
-			isError: true,
-		});
-		expect(touchCalls).toHaveLength(0);
-		expect(loopCalls).toHaveLength(1);
-		expect(loopCalls[0].events).toEqual([
-			{ kind: "result", tool: "read", args: { path: "missing.txt" }, isError: true },
-		]);
-		expect(loadState("conv-post").notices).toEqual(["path hint shown"]);
+		const prevUrl = process.env.DECISION_URL;
+		process.env.DECISION_URL = `http://127.0.0.1:${server.port}`;
+		try {
+			expect(await handlePostTool(makeInput("run_command", { CommandLine: "ls" }))).toEqual({});
+			expect(await handlePostTool(makeInput("read_file", { Path: "missing.txt" }, "ENOENT"))).toEqual({});
+			expect(paths).toEqual([]);
+		} finally {
+			if (prevUrl === undefined) delete process.env.DECISION_URL;
+			else process.env.DECISION_URL = prevUrl;
+			await server.stop(true);
+		}
 	});
 
 	test("successful edit records absolute path in edited without duplicates", async () => {
@@ -130,8 +105,8 @@ describe("post-tool", () => {
 		expect(state.pending[0]).toContain("Use strict types.");
 	});
 
-	test("find_skill touch claim queues formatted message and reports injected outcome with via path", async () => {
-		const { deps, touchCalls, outcomeCalls } = makeDeps({
+	test("find_skill touch lookup is cached per path and queues formatted message without outcome HTTP", async () => {
+		const { deps, touchCalls } = makeDeps({
 			findSkill: async (req, timeoutMs) => {
 				touchCalls.push([req, timeoutMs]);
 				return {
@@ -161,27 +136,20 @@ describe("post-tool", () => {
 		});
 
 		const file = join(workDir, "index.ts");
-		const out = await handlePostTool(makeInput("read_file", { Path: "index.ts" }), deps);
+		expect(await handlePostTool(makeInput("read_file", { Path: "index.ts" }), deps)).toEqual({});
+		// Second touch of the same path hits the state.touched cache — no second find_skill call.
+		expect(await handlePostTool(makeInput("read_file", { Path: file }), deps)).toEqual({});
 
-		expect(out).toEqual({});
 		expect(touchCalls).toHaveLength(1);
-		expect(touchCalls[0][0]).toMatchObject({ prompt: "", paths: [file], cwd: workDir, sessionId: "conv-post" });
+		expect(touchCalls[0]![0]).toMatchObject({ prompt: "", paths: [file], cwd: workDir, sessionId: "conv-post" });
 		const state = loadState("conv-post");
+		expect(state.touched).toEqual([file]);
 		expect(state.pending).toHaveLength(1);
 		expect(state.pending[0]).toContain("Prefer explicit return types.");
 		expect(state.pending[0]).toContain("ts-helper");
-		expect(outcomeCalls).toEqual([
-			[
-				"find_skill",
-				"dec-touch-1",
-				"conv-post",
-				"injected",
-				{ skills: ["ts-helper"], rules: ["ts-global"], bodies: [], via: "path" },
-			],
-		]);
 	});
 
-	test("reading a hinted skill SKILL.md records used and reports outcome once", async () => {
+	test("reading a hinted skill SKILL.md records used locally once", async () => {
 		const skillPath = join(workDir, "my-skill", "SKILL.md");
 		const init = emptyState();
 		init.skills.push({
@@ -192,32 +160,11 @@ describe("post-tool", () => {
 		});
 		saveState("conv-post", init);
 
-		const { deps, outcomeCalls } = makeDeps();
+		const { deps } = makeDeps();
 		await handlePostTool(makeInput("read_file", { Path: skillPath }), deps);
 		await handlePostTool(makeInput("read_file", { Path: skillPath }), deps);
 
 		expect(loadState("conv-post").used).toEqual(["my-skill"]);
-		expect(outcomeCalls).toEqual([["find_skill", "dec-hint-1", "conv-post", "used", { name: "my-skill" }]]);
-	});
-
-	test("loop nudge queues message and ignores shadow on result event", async () => {
-		const { deps, outcomeCalls } = makeDeps({
-			loop: async () =>
-				({
-					decisionId: "dec-loop-2",
-					status: "routed",
-					reason: "error_cycle",
-					detections: [
-						{ tier: "maker_retry", action: "shadow", count: 2, message: "shadow" },
-						{ tier: "error_cycle", action: "nudge", count: 3, message: "Same error three times." },
-					],
-				}) satisfies LoopResult,
-		});
-
-		await handlePostTool(makeInput("run_command", { CommandLine: "bun test" }, "exit status 1"), deps);
-
-		expect(loadState("conv-post").pending).toEqual(["Same error three times."]);
-		expect(outcomeCalls).toEqual([["loop", "dec-loop-2", "conv-post", "nudged", { tiers: ["error_cycle"] }]]);
 	});
 
 	test("daemon down returns {}", async () => {
@@ -228,7 +175,7 @@ describe("post-tool", () => {
 		const prevUrl = process.env.DECISION_URL;
 		process.env.DECISION_URL = `http://127.0.0.1:${server.port}`;
 		try {
-			const out = await handlePostTool(makeInput("read_file", { Path: "missing.txt" }, "ENOENT"));
+			const out = await handlePostTool(makeInput("read_file", { Path: "exists.txt" }));
 			expect(out).toEqual({});
 		} finally {
 			if (prevUrl === undefined) delete process.env.DECISION_URL;

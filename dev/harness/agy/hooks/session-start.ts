@@ -2,30 +2,20 @@
  * SessionStart hook: inject always-on rule files (`~/.agents/rules` and the project's
  * `.agents/rules`, via pi's `agent-rules.ts`) as one system message, and record their absolute
  * paths in `state.ruleFiles` so path-touch hooks never deliver them again.
- * agy reads skills once at session start, so this hook refreshes `plugin.json` `skills`, the
- * project's `.agents/skills.json`, and cleans up any old routed wrapper files fail-open without
- * changing hook output; changes take effect from the next session.
+ * Skill folder syncing and `SKILL.md` frontmatter scanning happen in `scripts/install.ts`, which
+ * writes `skills-cache.json` under `stateDir()`; this hook reads that cache fail-open without
+ * scanning the filesystem.
  * The dashboard's orchestration roles summary (`core/routing-summary.ts`, ≤ 4 KB, read-only from
  * `summary.json`) follows as its own system message, so it never eats into the rules' 24 KB budget;
  * a day-old benchmark cache starts `dash refresh` in the background.
  */
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { projectRootOf } from "../../core/skills.ts";
 import { collectRuleFiles, formatRulesPrompt } from "../../core/agent-rules.ts";
 import { formatSummary, maybeRefresh, readSummary, type RefreshOptions } from "../../core/routing-summary.ts";
 import { cwdOf, type HookInput, inject, runHook } from "../lib/io.ts";
-import {
-	cleanupOldWrappers,
-	pluginSkillPaths,
-	projectSkillEntries,
-	syncPluginJson,
-	syncProjectSkillsJson,
-	unflaggedSkills,
-} from "../lib/skill-dirs.ts";
+import { readSkillsCache, unflaggedFromCache } from "../lib/skill-dirs.ts";
 import { stateDir, withState } from "../lib/state.ts";
-
-const PLUGIN_DIR = resolve(import.meta.dir, "..");
 
 /** agy caps a single rule file at 24 KB; stay safely under that limit. */
 export const MAX_RULES_BYTES = 24_000;
@@ -104,15 +94,8 @@ export function handleSessionStart(input: HookInput, opts: SessionStartOptions =
 	});
 
 	try {
-		const home = opts.home ?? homedir();
 		const projectRoot = projectRootOf(cwd);
-		syncPluginJson(opts.pluginDir ?? PLUGIN_DIR, home);
-		syncProjectSkillsJson(projectRoot, home);
-		cleanupOldWrappers(projectRoot, stateDir());
-		const loose = unflaggedSkills([
-			...pluginSkillPaths(home),
-			...projectSkillEntries(projectRoot).map((entry) => join(projectRoot, entry)),
-		]);
+		const loose = unflaggedFromCache(readSkillsCache(stateDir()), projectRoot);
 		if (loose.length > 0) {
 			withState(input.conversationId, (state) => {
 				state.notices.push(

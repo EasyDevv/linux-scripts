@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PROJECT_SKILLS_EXCLUDE_LINE, WRAPPER_MARKER } from "../lib/skill-dirs.ts";
+import { PROJECT_SKILLS_EXCLUDE_LINE, skillsCachePath, WRAPPER_MARKER } from "../lib/skill-dirs.ts";
 import { legacyGlobalSkillPaths, runInstall, SETTINGS_BACKUP_NAME, STATUS_LINE, toTildePath } from "./install.ts";
 
 let root = "";
@@ -67,10 +67,12 @@ describe("install", () => {
 			stateDir: fakeState,
 			seedRoots: [],
 		});
-		expect(first.actions.length).toBe(3);
+		expect(first.actions.length).toBe(4);
 		expect(lstatSync(linkPath).isSymbolicLink()).toBe(true);
 		expect(readlinkSync(linkPath)).toBe(fakePluginDir);
 		expect(existsSync(skillsFile)).toBe(false);
+		expect(existsSync(skillsCachePath(fakeState))).toBe(true);
+		expect(JSON.parse(readFileSync(skillsCachePath(fakeState), "utf8")).globalUnflagged).toEqual(["g-skill", "manual"]);
 		expect(JSON.parse(readFileSync(settingsFile, "utf8"))).toEqual({ statusLine: STATUS_LINE });
 		expect(JSON.parse(readFileSync(pluginFile, "utf8"))).toEqual({
 			name: "agents-bridge",
@@ -94,9 +96,10 @@ describe("install", () => {
 			seedRoots: [],
 			uninstall: true,
 		});
-		expect(un.actions.length).toBe(3);
+		expect(un.actions.length).toBe(4);
 		expect(existsSync(linkPath)).toBe(false);
 		expect(existsSync(settingsFile)).toBe(false);
+		expect(existsSync(skillsCachePath(fakeState))).toBe(false);
 		expect(JSON.parse(readFileSync(pluginFile, "utf8"))).toEqual({ name: "agents-bridge" });
 	});
 

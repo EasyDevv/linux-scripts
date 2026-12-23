@@ -439,3 +439,89 @@ export function unflaggedSkills(dirs: readonly string[]): string[] {
 	}
 	return [...out].sort();
 }
+
+export const SKILLS_CACHE_FILE = "skills-cache.json";
+
+export interface SkillsCache {
+	version: 1;
+	generatedAt: string;
+	globalUnflagged: string[];
+	projects: Record<string, string[]>;
+}
+
+export function skillsCachePath(targetStateDir: string): string {
+	return join(resolve(targetStateDir), SKILLS_CACHE_FILE);
+}
+
+export function buildSkillsCache(home: string, projectRoots: readonly string[]): SkillsCache {
+	const globalUnflagged = unflaggedSkills(pluginSkillPaths(home));
+	const projects: Record<string, string[]> = {};
+	for (const root of projectRoots) {
+		const resolved = resolve(root);
+		const loose = unflaggedSkills(projectSkillEntries(resolved).map((entry) => join(resolved, entry)));
+		if (loose.length > 0) projects[resolved] = loose;
+	}
+	return {
+		version: 1,
+		generatedAt: new Date().toISOString(),
+		globalUnflagged,
+		projects,
+	};
+}
+
+export function readSkillsCache(targetStateDir: string): SkillsCache | undefined {
+	const raw = readJsonObject(skillsCachePath(targetStateDir));
+	if (!raw || raw.version !== 1 || !Array.isArray(raw.globalUnflagged)) return undefined;
+	const globalUnflagged = raw.globalUnflagged.filter((item): item is string => typeof item === "string");
+	const projects: Record<string, string[]> = {};
+	if (typeof raw.projects === "object" && raw.projects !== null && !Array.isArray(raw.projects)) {
+		for (const [key, value] of Object.entries(raw.projects as Record<string, unknown>)) {
+			if (Array.isArray(value)) {
+				projects[key] = value.filter((item): item is string => typeof item === "string");
+			}
+		}
+	}
+	return {
+		version: 1,
+		generatedAt: typeof raw.generatedAt === "string" ? raw.generatedAt : "",
+		globalUnflagged,
+		projects,
+	};
+}
+
+export function writeSkillsCache(
+	targetStateDir: string,
+	home: string,
+	projectRoots: readonly string[],
+	opts: SyncOptions = {},
+): boolean {
+	const file = skillsCachePath(targetStateDir);
+	const next = buildSkillsCache(home, projectRoots);
+	const prev = readSkillsCache(targetStateDir);
+	const same =
+		prev !== undefined &&
+		JSON.stringify(prev.globalUnflagged) === JSON.stringify(next.globalUnflagged) &&
+		JSON.stringify(prev.projects) === JSON.stringify(next.projects);
+	if (same) return false;
+	if (!opts.dryRun) {
+		writeJsonAtomic(file, next as unknown as Record<string, unknown>);
+	}
+	return true;
+}
+
+export function removeSkillsCache(targetStateDir: string, opts: SyncOptions = {}): boolean {
+	const file = skillsCachePath(targetStateDir);
+	if (!existsSync(file)) return false;
+	if (!opts.dryRun) rmSync(file, { force: true });
+	return true;
+}
+
+export function unflaggedFromCache(cache: SkillsCache | undefined, projectRoot: string): string[] {
+	if (!cache) return [];
+	const merged = new Set<string>(cache.globalUnflagged);
+	const proj = cache.projects[resolve(projectRoot)];
+	if (proj) {
+		for (const name of proj) merged.add(name);
+	}
+	return [...merged].sort();
+}

@@ -78,12 +78,6 @@ describe("gateRead", () => {
 });
 
 describe("pre-tool gate", () => {
-	const deps = {
-		guard: async () => undefined,
-		loop: async () => undefined,
-		outcome: async () => {},
-	};
-
 	test("denies a read_file and a shell cat of an unpicked routed SKILL.md, with a person notice", async () => {
 		const plan = skill(join(home, ".agents", "skills-routed", "writing", "write-plan"));
 		const base = {
@@ -92,14 +86,11 @@ describe("pre-tool gate", () => {
 			cwd: repo,
 			lastUserInput: "write a plan",
 		};
-		const read = await handlePreTool(
-			{ ...base, toolCall: { name: "read_file", args: { Path: plan } } },
-			{ ...deps, home },
-		);
+		const read = await handlePreTool({ ...base, toolCall: { name: "read_file", args: { Path: plan } } }, { home });
 		expect(read).toMatchObject({ decision: "deny" });
 		const cat = await handlePreTool(
 			{ ...base, toolCall: { name: "run_command", args: { CommandLine: `cat ${plan}` } } },
-			{ ...deps, home },
+			{ home },
 		);
 		expect(cat).toMatchObject({ decision: "deny" });
 		expect(loadState("c1").notices[0]).toContain("write-plan");
@@ -117,7 +108,7 @@ describe("pre-tool gate", () => {
 				cwd: repo,
 				toolCall: { name: "read_file", args: { Path: plan } },
 			},
-			{ ...deps, home },
+			{ home },
 		);
 		expect(out).toEqual({});
 	});

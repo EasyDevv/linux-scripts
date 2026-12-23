@@ -1,22 +1,15 @@
 /**
- * PreToolUse hook: runs decision guard (`phase: "call"`) and loop (`kind: "call"`) concurrently.
- * - `bash` is always guarded; `read`/`edit` only when the target path is missing; `write` never.
- * - `deny` blocks the call; `rewrite` emits `overwrite` without `decision` (no auto-approve).
- * - Guard hints/rewrite messages and non-shadow loop detections are queued in `pending`.
- * - A read of a routed SKILL.md that decision did not open is denied first (`lib/skill-gate.ts`).
+ * PreToolUse hook: local routed-skill read gate (`lib/skill-gate.ts`) for interactive sessions,
+ * and shared worker deny policy (`workerPreTool`) for delegated workers. Zero decision HTTP calls.
  */
-import { pathMissing } from "../../core/guard-path.ts";
-import { guard, loop, outcome, type GuardResult, type LoopResult } from "../lib/client.ts";
-import { cwdOf, runHook, type HookInput } from "../lib/io.ts";
 import { homedir } from "node:os";
+import { workerDenyReason } from "../../core/worker-deny.ts";
+import { cwdOf, runHook, type HookInput } from "../lib/io.ts";
 import { expandHome, gateRead, skillPathsIn } from "../lib/skill-gate.ts";
 import { loadState, withState } from "../lib/state.ts";
-import { toDaemon, toOverwrite } from "../lib/tools.ts";
+import { toDaemon } from "../lib/tools.ts";
 
 export interface PreToolDeps {
-	guard: typeof guard;
-	loop: typeof loop;
-	outcome: typeof outcome;
 	/** Home for the routed-skill roots (tests). */
 	home?: string;
 }
@@ -43,27 +36,10 @@ function gateFor(
 	return undefined;
 }
 
-const defaultDeps: PreToolDeps = { guard, loop, outcome };
-
 export type PreToolOutput =
 	Record<string, never> | { decision: "deny"; reason: string } | { overwrite: Record<string, unknown> };
 
-function collectLoopDetections(
-	result: LoopResult | undefined,
-): { messages: string[]; signal: "nudged" | "continued"; tiers: string[] } | undefined {
-	if (!result?.detections?.length) return undefined;
-	const sent = result.detections.filter((d) => d.action === "nudge" || d.action === "continue");
-	if (sent.length === 0) return undefined;
-	const messages = sent.map((d) => d.message).filter((m) => m.trim() !== "");
-	if (messages.length === 0) return undefined;
-	return {
-		messages,
-		signal: sent.some((d) => d.action === "continue") ? "continued" : "nudged",
-		tiers: sent.map((d) => d.tier),
-	};
-}
-
-export async function handlePreTool(input: HookInput, deps: PreToolDeps = defaultDeps): Promise<PreToolOutput> {
+export async function handlePreTool(input: HookInput, deps: PreToolDeps = {}): Promise<PreToolOutput> {
 	const call = input.toolCall;
 	const mapped = toDaemon(call);
 	if (!call || !mapped) return {};
@@ -76,64 +52,19 @@ export async function handlePreTool(input: HookInput, deps: PreToolDeps = defaul
 		});
 		return { decision: "deny", reason: blocked.reason };
 	}
-	const shouldGuard =
-		mapped.tool === "bash" || ((mapped.tool === "read" || mapped.tool === "edit") && pathMissing(mapped.args, cwd));
 
-	const guardPromise: Promise<GuardResult | undefined> = shouldGuard
-		? deps.guard({
-				sessionId: input.conversationId,
-				cwd,
-				phase: "call",
-				tool: mapped.tool,
-				args: mapped.args,
-			})
-		: Promise.resolve(undefined);
+	return {};
+}
 
-	const loopPromise: Promise<LoopResult | undefined> = deps.loop({
-		sessionId: input.conversationId,
-		events: [{ kind: "call", tool: mapped.tool, args: mapped.args }],
-	});
-
-	const [guardResult, loopResult] = await Promise.all([guardPromise, loopPromise]);
-
-	let output: PreToolOutput = {};
-	const pending: string[] = [];
-	const notices: string[] = [];
-
-	if (guardResult && guardResult.action !== "none") {
-		if (guardResult.notice) notices.push(guardResult.notice);
-		if (guardResult.action === "deny" && guardResult.message) {
-			output = { decision: "deny", reason: guardResult.message };
-		} else if (guardResult.action === "rewrite" && guardResult.args) {
-			const overwrite = toOverwrite(call, guardResult.args);
-			if (overwrite) output = { overwrite };
-			if (guardResult.message) pending.push(guardResult.message);
-		} else if (guardResult.action === "hint" && guardResult.message) {
-			pending.push(guardResult.message);
-		}
-	}
-
-	const detected = collectLoopDetections(loopResult);
-	if (detected) {
-		pending.push(detected.messages.join("\n"));
-	}
-
-	if (pending.length > 0 || notices.length > 0) {
-		withState(input.conversationId, (state) => {
-			state.pending.push(...pending);
-			state.notices.push(...notices);
-		});
-	}
-
-	if (detected) {
-		await deps.outcome("loop", loopResult?.decisionId, input.conversationId, detected.signal, {
-			tiers: detected.tiers,
-		});
-	}
-
-	return output;
+/** A delegated worker's only hook work: the shared worker deny policy on shell commands (agy's own
+ *  `permissions.deny` misses `sh -c '…'` and reordered `rm` flags; plan 261222 A2). */
+export function workerPreTool(input: HookInput): PreToolOutput {
+	const mapped = toDaemon(input.toolCall);
+	if (mapped?.tool !== "bash" || typeof mapped.args.command !== "string") return {};
+	const reason = workerDenyReason(mapped.args.command);
+	return reason ? { decision: "deny", reason } : {};
 }
 
 if (import.meta.main) {
-	await runHook(handlePreTool);
+	await runHook(handlePreTool, { worker: workerPreTool });
 }

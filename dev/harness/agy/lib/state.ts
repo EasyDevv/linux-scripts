@@ -16,6 +16,8 @@ export interface BridgeState {
 	used: string[];
 	/** Always-on / path rule files already delivered (absolute paths). */
 	ruleFiles: string[];
+	/** Absolute paths already checked via find_skill `paths:` touch lookup this session. */
+	touched: string[];
 	/** Texts for the model, delivered at the next PreInvocation (touch rules, guard and loop notes). */
 	pending: string[];
 	/** One-line notices for the person (guard notices), shown at the next PreInvocation; the model never reads them. */
@@ -31,7 +33,17 @@ export interface BridgeState {
 }
 
 export function emptyState(): BridgeState {
-	return { rules: [], skills: [], used: [], ruleFiles: [], pending: [], notices: [], edited: [], lintAsked: false };
+	return {
+		rules: [],
+		skills: [],
+		used: [],
+		ruleFiles: [],
+		touched: [],
+		pending: [],
+		notices: [],
+		edited: [],
+		lintAsked: false,
+	};
 }
 
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {

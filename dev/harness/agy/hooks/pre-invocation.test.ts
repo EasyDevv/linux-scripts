@@ -54,7 +54,7 @@ function startFakeDaemon(handler: (path: string, body: Record<string, unknown>) 
 }
 
 describe("pre-invocation", () => {
-	test("n=0 routes prompt, injects rule body before pending, sends loop prompt & outcome, resets lint state", async () => {
+	test("n=0 calls only find_skill (no loop/outcome), injects rule body before pending, resets lint state", async () => {
 		const calls: { path: string; body: Record<string, unknown> }[] = [];
 		startFakeDaemon((path, body) => {
 			calls.push({ path, body });
@@ -83,12 +83,6 @@ describe("pre-invocation", () => {
 						},
 					],
 				});
-			}
-			if (path === "/v1/loop") {
-				return Response.json({ status: "routed", reason: "ok", detections: [] });
-			}
-			if (path === "/v1/outcome") {
-				return new Response(null, { status: 204 });
 			}
 			return new Response("not found", { status: 404 });
 		});
@@ -122,35 +116,16 @@ describe("pre-invocation", () => {
 		expect(state.skills.map((s) => s.name)).toEqual(["my-skill"]);
 		expect(state.skills[0]!.body).toBeUndefined();
 
-		const findCall = calls.find((c) => c.path === "/v1/find_skill")!;
+		expect(calls.map((c) => c.path)).toEqual(["/v1/find_skill"]);
+		const findCall = calls[0]!;
 		expect(findCall.body.harness).toBe("agy");
 		expect(findCall.body.prompt).toBe("Fix the failing test");
 		expect(findCall.body.cwd).toBe(root);
 		expect(findCall.body.sessionId).toBe("conv-1");
 		expect(findCall.body.loaded).toEqual([]);
-
-		const loopCall = calls.find((c) => c.path === "/v1/loop")!;
-		expect(loopCall.body.harness).toBe("agy");
-		expect(loopCall.body.sessionId).toBe("conv-1");
-		expect(loopCall.body.events).toEqual([{ kind: "prompt", text: "Fix the failing test" }]);
-
-		const outcomeCall = calls.find((c) => c.path === "/v1/outcome")!;
-		expect(outcomeCall.body).toEqual({
-			decisionId: "dec-1",
-			feature: "find_skill",
-			sessionId: "conv-1",
-			harness: "agy",
-			signal: "injected",
-			detail: {
-				skills: ["my-skill"],
-				rules: ["testing-rule"],
-				bodies: ["my-skill"],
-				via: "prompt",
-			},
-		});
 	});
 
-	test("duplicate n=0 for same prompt skips routing and loop", async () => {
+	test("duplicate n=0 for same prompt skips routing", async () => {
 		let hits = 0;
 		startFakeDaemon((path) => {
 			hits += 1;
@@ -164,20 +139,18 @@ describe("pre-invocation", () => {
 					rules: [{ name: "r1", path: "/r1.md", scope: "global", p: 0.9, body: "Rule 1" }],
 				});
 			}
-			if (path === "/v1/loop") return Response.json({ status: "routed", reason: "ok", detections: [] });
 			return new Response(null, { status: 204 });
 		});
 
 		const first = await handlePreInvocation(makeInput({ lastUserInput: "Same prompt" }));
 		expect(first.injectSteps).toHaveLength(1);
-		const hitsAfterFirst = hits;
-		expect(hitsAfterFirst).toBe(3);
+		expect(hits).toBe(1);
 
 		withState("conv-1", (state) => {
 			state.pending.push("Later note");
 		});
 		const second = await handlePreInvocation(makeInput({ lastUserInput: "Same prompt" }));
-		expect(hits).toBe(hitsAfterFirst);
+		expect(hits).toBe(1);
 		expect(second).toEqual({ injectSteps: [{ systemMessage: { systemMessage: "Later note" } }] });
 	});
 

@@ -22,8 +22,11 @@ import {
 	cleanupOldWrappers,
 	pluginSkillPaths,
 	removePluginJsonSkills,
+	removeSkillsCache,
+	skillsCachePath,
 	syncPluginJson,
 	syncProjectSkillsJson,
+	writeSkillsCache,
 } from "../lib/skill-dirs.ts";
 import { stateDir } from "../lib/state.ts";
 
@@ -290,6 +293,9 @@ export function runInstall(options: InstallOptions = {}): InstallResult {
 		for (const repo of repos) {
 			actions.push(...syncProjectSkillsJson(repo, home, { dryRun, forceEmpty: true }));
 		}
+		if (removeSkillsCache(targetStateDir, { dryRun })) {
+			actions.push(`remove skills cache ${skillsCachePath(targetStateDir)}`);
+		}
 	} else {
 		installPluginLink(linkPath, pluginDir, dryRun, actions);
 		removeLegacyGlobalSkills(skillsFile, legacyPaths, dryRun, actions);
@@ -302,6 +308,9 @@ export function runInstall(options: InstallOptions = {}): InstallResult {
 		for (const repo of repos) {
 			actions.push(...cleanupOldWrappers(repo, undefined, { dryRun }));
 			actions.push(...syncProjectSkillsJson(repo, home, { dryRun }));
+		}
+		if (writeSkillsCache(targetStateDir, home, repos, { dryRun })) {
+			actions.push(`write skills cache ${skillsCachePath(targetStateDir)}`);
 		}
 	}
 	return { actions };

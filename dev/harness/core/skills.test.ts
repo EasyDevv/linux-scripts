@@ -83,12 +83,12 @@ describe("delegate", () => {
 		expect(claim.skills.map((s) => s.delegate)).toEqual(["quick", "quick", undefined]);
 		const hint = formatSkillHint(claim.skills) ?? "";
 		expect(hint.split("\n\n").at(-1)).toStartWith(
-			'Delegate the work of browse-site, bun-webview to the subagent tool with agent "worker-sub" and grade "quick"',
+			"Delegate the work of browse-site, bun-webview with `dash delegate --role worker --effort low`",
 		);
 		expect(hint.match(/Delegate the work/g)?.length).toBe(1);
 		expect(hint).toContain("stop and report after two failed tries");
-		expect(formatTouchMessage("/x", claim.skills, []) ?? "").toContain('grade "quick"');
-		expect(formatFindSkillTool(delegated(), claim)).toContain('grade "quick"');
+		expect(formatTouchMessage("/x", claim.skills, []) ?? "").toContain("--effort low");
+		expect(formatFindSkillTool(delegated(), claim)).toContain("--effort low");
 	});
 
 	test("a worker child never gets the note, so it does not re-delegate", () => {

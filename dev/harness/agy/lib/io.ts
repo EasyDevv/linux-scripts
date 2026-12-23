@@ -70,12 +70,20 @@ export function cwdOf(input: HookInput): string {
 	return input.cwd || input.workspacePaths?.[0] || process.cwd();
 }
 
-/** Read stdin, run `handle`, print its result; fail open on anything. */
-export async function runHook(handle: (input: HookInput) => Promise<object> | object): Promise<void> {
+/** Read stdin, run `handle`, print its result; fail open on anything. A delegated worker
+ *  (`dash delegate` sets `PI_SUBAGENT=1`) runs no hook at all: no decision calls, no Main-only
+ *  rules, no skill scan, no Stop lint turn — the worker brief already carries its rules. Only
+ *  `worker`, a local check with no network call, runs for it. */
+export async function runHook(
+	handle: (input: HookInput) => Promise<object> | object,
+	options: { worker?: (input: HookInput) => object; env?: Record<string, string | undefined> } = {},
+): Promise<void> {
 	let out: object = {};
 	try {
 		const input = parseInput(await Bun.stdin.text());
-		if (input) out = await handle(input);
+		const worker = (options.env ?? process.env).PI_SUBAGENT === "1";
+		if (input && worker) out = options.worker?.(input) ?? {};
+		else if (input) out = await handle(input);
 	} catch (error) {
 		if (process.env.AGY_BRIDGE_DEBUG === "1") console.error(error);
 		out = {};

@@ -53,8 +53,11 @@ function asDelegate(value: unknown): DelegateTier | undefined {
 		: undefined;
 }
 
+/** A skill's `delegate` grade as the `dash delegate` worker effort. */
+const EFFORT: Record<DelegateTier, string> = { quick: "low", standard: "medium", high: "high" };
+
 /**
- * The note after skills whose `delegate` is set: run their work on a cheap subagent at that grade.
+ * The note after skills whose `delegate` is set: run their work on a `dash delegate` worker at that effort.
  */
 export function delegationNote(skills: readonly HintedSkill[]): string | undefined {
 	const byTier = new Map<DelegateTier, string[]>();
@@ -64,11 +67,11 @@ export function delegationNote(skills: readonly HintedSkill[]): string | undefin
 	return [...byTier]
 		.map(
 			([tier, names]) =>
-				`Delegate the work of ${names.join(", ")} to the subagent tool with agent "worker-sub" and grade "${tier}", not a higher one: this kind of work (computer use, browsing, driving a device) runs as well there at a fraction of the cost. ` +
+				`Delegate the work of ${names.join(", ")} with \`dash delegate --role worker --effort ${EFFORT[tier]}\`, not a higher effort: this kind of work (computer use, browsing, driving a device) runs as well there at a fraction of the cost. ` +
 				"The brief names the SKILL.md path to read and follow, the goal, and the exact values to report back. " +
 				"The brief also tells the worker to stop and report after two failed tries when the browser, desktop or device does not respond (an open that fails, a page or screen that never loads), not to diagnose it; given that report, do the work yourself once or report it. " +
 				"Take the report as the result: check it with one cheap read-back at most, never by redoing the work. " +
-				"Do it yourself when it is one or two commands with short output (a title, a getprop, a status line), when the person asked to act on their own live screen or to confirm each step, or when the subagent tool is not available.",
+				"Do it yourself when it is one or two commands with short output (a title, a getprop, a status line), when the person asked to act on their own live screen or to confirm each step, or when `dash` is not available.",
 		)
 		.join("\n");
 }
