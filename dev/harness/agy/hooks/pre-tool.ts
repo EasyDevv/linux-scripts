@@ -7,6 +7,7 @@ import { localGuard } from "../../core/local-guard.ts";
 import { workerDenyReason } from "../../core/worker-deny.ts";
 import { cwdOf, runHook, type HookInput } from "../lib/io.ts";
 import { expandHome, gateRead, skillPathsIn } from "../lib/skill-gate.ts";
+import { protect } from "../lib/protection.ts";
 import { loadState, withState } from "../lib/state.ts";
 import { toDaemon, toOverwrite } from "../lib/tools.ts";
 
@@ -55,23 +56,34 @@ export async function handlePreTool(input: HookInput, deps: PreToolDeps = {}): P
 	}
 
 	const guarded = localGuard("agy", mapped.tool, mapped.args, cwd);
-	if (!guarded) return {};
+	/* The read-only folders come last, around the command that will really run. */
+	const next = guarded?.action === "rewrite" ? { ...mapped, args: guarded.args } : mapped;
+	const closed = guarded?.action === "deny" ? undefined : protect(next, cwd);
+	if (closed && "reason" in closed) return { decision: "deny", reason: closed.reason };
+	const wrapped = closed && toOverwrite(call, closed);
+	if (!guarded) return wrapped ? { overwrite: wrapped } : {};
 	const overwrite = guarded.action === "rewrite" ? toOverwrite(call, guarded.args) : undefined;
 	if (guarded.action === "rewrite" && !overwrite) return {};
 	withState(input.conversationId, (state) => {
 		if (guarded.notice) state.notices.push(guarded.notice);
 		if (overwrite && guarded.message) state.pending.push(guarded.message);
 	});
-	return guarded.action === "deny" ? { decision: "deny", reason: guarded.message } : overwrite ? { overwrite } : {};
+	if (guarded.action === "deny") return { decision: "deny", reason: guarded.message };
+	const run = wrapped ?? overwrite;
+	return run ? { overwrite: run } : {};
 }
 
-/** A delegated worker's only hook work: the shared worker deny policy on shell commands (agy's own
- *  `permissions.deny` misses `sh -c '…'` and reordered `rm` flags; plan 261222 A2). */
+/** A delegated worker's only hook work: the read-only folders, and the shared worker deny policy on shell
+ *  commands (agy's own `permissions.deny` misses `sh -c '…'` and reordered `rm` flags; plan 261222 A2). */
 export function workerPreTool(input: HookInput): PreToolOutput {
 	const mapped = toDaemon(input.toolCall);
-	if (mapped?.tool !== "bash" || typeof mapped.args.command !== "string") return {};
-	const reason = workerDenyReason(mapped.args.command);
-	return reason ? { decision: "deny", reason } : {};
+	if (!input.toolCall || !mapped) return {};
+	const reason = mapped.tool === "bash" ? workerDenyReason(String(mapped.args.command)) : undefined;
+	if (reason) return { decision: "deny", reason };
+	const closed = protect(mapped, cwdOf(input));
+	if (closed && "reason" in closed) return { decision: "deny", reason: closed.reason };
+	const overwrite = closed && toOverwrite(input.toolCall, closed);
+	return overwrite ? { overwrite } : {};
 }
 
 if (import.meta.main) {

@@ -1,5 +1,5 @@
 // End-to-end probes for dlint.ts: a throwaway git repo with planted violations in every language.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, expect, test } from "bun:test";
@@ -286,4 +286,36 @@ test("memo: an edited input, a new config next to it and an ESLint fix are each 
 		expect(cached.out).not.toContain("no-var");
 		expect(cached.out).not.toContain("ruff: tool.py");
 	}
+});
+
+// Bun lints natively and only its JavaScript plugins are traced: what they read has to reach the memo.
+// The project resolves Tailwind itself, hence the linked node_modules (tailwindcss is a dev dependency for this).
+test("memo: the stylesheet and a local Tailwind plugin the shadcn rules read are each seen", () => {
+	const root = repo({
+		"web/package.json": "{}\n",
+		"web/components.json": '{ "tailwind": { "css": "src/app.css" }, "aliases": { "ui": "$lib/components/ui" } }\n',
+		"web/src/app.css": '@import "tailwindcss";\n',
+		"web/src/plugin.js": 'export default ({ addUtilities }) => addUtilities({ ".zed": { color: "red" } });\n',
+		"web/src/a.svelte": '<div class="zed">a</div>\n',
+	});
+	symlinkSync(join(import.meta.dir, "node_modules"), join(root, "web/node_modules"));
+	const seen = () => {
+		settle();
+		dlint(root, ["web/src/a.svelte"]);
+		const cached = dlint(root, ["web/src/a.svelte"]);
+		expect(cached.out).toBe(dlint(root, ["web/src/a.svelte"], { DLINT_CACHE: "0" }).out);
+		return cached.out.includes("no-unknown-classes");
+	};
+	expect(seen()).toBe(true);
+	writeFileSync(join(root, "web/src/app.css"), '@import "tailwindcss";\n@plugin "./plugin.js";\n');
+	expect(seen()).toBe(false);
+	writeFileSync(join(root, "web/src/plugin.js"), "export default () => {};\n");
+	expect(seen()).toBe(true);
+}, 30_000);
+
+test("a clean run prints nothing: bun lint's summary line is dropped", () => {
+	const root = repo({ "web/package.json": "{}\n", "web/a.ts": "export const a = 1;\n" });
+	const r = dlint(root, ["web/a.ts"]);
+	expect(r.code).toBe(0);
+	expect(r.out.trim()).toBe("");
 });

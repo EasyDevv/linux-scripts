@@ -1,12 +1,13 @@
-// Preloaded into a Node tool run by dlint (`NODE_OPTIONS=--require trace.cjs`, DLINT_TRACE=<out file>): records every
-// path the run looked at, so `memo.ts` can replay the run's output only while all of them are unchanged.
+// Imported by eslint.config.js, active under DLINT_TRACE=<out file>: records every path the config and the JavaScript
+// plugins of a `bun lint` run looked at, so `memo.ts` can replay the run's output only while all are unchanged. Bun's own
+// reads (the linted files, suppressions) do not pass through here: dlint.ts names those.
 //   r <path>   read (file content, module load)
 //   s <path>   stat / exists / access / realpath (existence and type)
 //   l <path>   directory listing
 //   x <cwd>    a read it cannot follow (glob, child process): the run is not replayable
 // Main thread and worker threads append to the same file at exit; paths are absolute.
 "use strict";
-/* eslint-disable @typescript-eslint/no-require-imports -- a --require preload is CommonJS */
+/* eslint-disable @typescript-eslint/no-require-imports -- it patches node:fs in place, which needs CommonJS */
 const fs = require("node:fs");
 const path = require("node:path");
 const { isMainThread } = require("node:worker_threads");

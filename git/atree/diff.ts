@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import type { Flags } from "./main";
+import type { Flags } from "./git";
 import { listSlotInfo } from "./git";
 
 export interface ChangeEntry {
@@ -34,10 +34,7 @@ export async function collectSlotChanges(
 	const entries: ChangeEntry[] = [];
 
 	if (branch && branch !== "main" && branch !== "HEAD") {
-		const branchDiff = await $`git diff main...${branch} --numstat`
-			.cwd(root)
-			.quiet()
-			.nothrow();
+		const branchDiff = await $`git diff main...${branch} --numstat`.cwd(root).quiet().nothrow();
 		if (branchDiff.stdout.toString().trim()) {
 			for (const line of branchDiff.stdout.toString().trim().split("\n")) {
 				const parts = line.split("\t");
@@ -45,10 +42,7 @@ export async function collectSlotChanges(
 				const added = parseInt(parts[0], 10) || 0;
 				const deleted = parseInt(parts[1], 10) || 0;
 				const file = parts.slice(2).join("\t");
-				const patch = await $`git diff main...${branch} --unified=0 -- ${file}`
-					.cwd(root)
-					.quiet()
-					.nothrow();
+				const patch = await $`git diff main...${branch} --unified=0 -- ${file}`.cwd(root).quiet().nothrow();
 				const hunks = parseHunks(patch.stdout.toString()).join(",");
 				entries.push({
 					slot,
@@ -71,9 +65,7 @@ export async function collectSlotChanges(
 			const added = parseInt(parts[0], 10) || 0;
 			const deleted = parseInt(parts[1], 10) || 0;
 			const file = parts.slice(2).join("\t");
-			const patch = await $`git -C ${path} diff --unified=0 HEAD -- ${file}`
-				.quiet()
-				.nothrow();
+			const patch = await $`git -C ${path} diff --unified=0 HEAD -- ${file}`.quiet().nothrow();
 			const hunks = parseHunks(patch.stdout.toString()).join(",");
 			entries.push({
 				slot,
@@ -140,10 +132,7 @@ export async function cmdDiff(root: string, flags: Flags): Promise<void> {
 	if (flags.patch) {
 		for (const s of slots) {
 			if (s.branch && s.branch !== "main" && s.branch !== "HEAD") {
-				const branchPatch = await $`git diff main...${s.branch}`
-					.cwd(root)
-					.quiet()
-					.nothrow();
+				const branchPatch = await $`git diff main...${s.branch}`.cwd(root).quiet().nothrow();
 				if (branchPatch.stdout.toString().trim()) {
 					console.log(`\n=== Slot ${s.slot} (${s.branch}) committed ===`);
 					console.log(branchPatch.stdout.toString().trimEnd());
@@ -164,10 +153,7 @@ export async function cmdDiff(root: string, flags: Flags): Promise<void> {
 export function formatDiffTable(changes: ChangeEntry[]): string {
 	if (changes.length === 0) return "  (no changes)";
 	const slotWidth = 4;
-	const branchWidth = Math.max(
-		8,
-		...changes.map((c) => (c.branch || "").length),
-	);
+	const branchWidth = Math.max(8, ...changes.map((c) => (c.branch || "").length));
 	const fileWidth = Math.max(10, ...changes.map((c) => c.file.length));
 	const lines: string[] = [];
 	lines.push(
@@ -175,8 +161,7 @@ export function formatDiffTable(changes: ChangeEntry[]): string {
 	);
 	lines.push("-".repeat(slotWidth + branchWidth + fileWidth + 24));
 	for (const c of changes) {
-		const marker =
-			c.type === "committed" ? "C" : c.type === "untracked" ? "U" : "W";
+		const marker = c.type === "committed" ? "C" : c.type === "untracked" ? "U" : "W";
 		lines.push(
 			`${String(c.slot).padEnd(slotWidth)} ${(c.branch || "").padEnd(branchWidth)} ${marker}  ${c.file.padEnd(fileWidth)} ${String(c.added).padStart(4)} ${String(c.deleted).padStart(4)}  ${c.hunks}`,
 		);

@@ -25,7 +25,6 @@ import { Memo } from "./memo.ts";
 import { type FilePlan, gitIgnored, groupBy, isIgnoredPath, planFiles, repoRootOf } from "./plan.ts";
 
 const DIR = import.meta.dir;
-const BIN = join(DIR, "node_modules", ".bin");
 const SUPPRESSIONS = "eslint-suppressions.json";
 const PY_LINE = "120";
 
@@ -198,7 +197,7 @@ function spawn(cmd: string[], dir: string, env?: Record<string, string>): Promis
 			child.exited,
 		]);
 		if (PROFILE) {
-			const name = cmd[0] === process.execPath ? "bun fmt" : cmd[0].split(sep).pop();
+			const name = cmd[0] === process.execPath ? `bun ${cmd[1]}` : cmd[0].split(sep).pop();
 			const ms = (performance.now() - start).toFixed(0);
 			console.error(`dlint-profile: ${ms}ms ${name} ${relative(root, dir) || "."} (${cmd.length} args)`);
 		}
@@ -253,7 +252,6 @@ const RUSTUP = process.env.RUSTUP_HOME ?? join(homedir(), ".rustup");
 const PROTO_TOOL: Record<string, string> = { gofmt: "go" };
 /** Files proto reads, besides .prototools, to pick a tool's version. */
 const VERSION_FILES: Record<string, string[]> = {
-	node: [".nvmrc", ".node-version", "package.json"],
 	go: ["go.mod", "go.work"],
 };
 function ancestors(dir: string): string[] {
@@ -367,27 +365,50 @@ function traceDeps(file: string): string[] | undefined {
 }
 
 let traces = 0;
-/** ESLint in a package root; check mode is replayed from the memo while every path the run touched is unchanged. */
-async function eslintIn(pkg: string, args: string[]): Promise<Res | undefined> {
-	const cmd = [...eslint, ...args];
-	if (mode !== "check" || !memo.enabled) return spawn(cmd, pkg);
-	const node = resolveBin("node");
-	if (!node) return spawn(cmd, pkg);
-	const key = memo.key([base, "eslint", cmd, pkg]);
+/** What `bun lint` adds on stderr around ESLint's own output; it holds a time, so a replay would differ from a run. */
+const LINT_SUMMARY = /^(?:✓ No problems in|Linted|Fixed) \d+ .*\n?/gm;
+async function spawnLint(args: string[], pkg: string, env?: Record<string, string>): Promise<Res> {
+	const res = await spawn([...bunLint, ...args], pkg, env);
+	// @shadcn/lint gives a project notice once per thread, and how many threads load it varies.
+	const notices = new Set<string>();
+	const once = (line: string) => !line.startsWith("[@shadcn/lint]") || (!notices.has(line) && !!notices.add(line));
+	const stderr = res.stderr.replace(LINT_SUMMARY, "").split("\n").filter(once).join("\n");
+	return { ...res, stderr };
+}
+
+/** A stylesheet that loads the project's own JavaScript into Tailwind: Bun imports it unseen by the trace. */
+const LOCAL_PLUGIN = /@(?:plugin|config)\s+["'][./]/;
+const loadsLocalPlugin = (deps: string[]) =>
+	deps.some((dep) => {
+		const path = dep.slice(1);
+		return dep[0] === "r" && path.endsWith(".css") && existsSync(path) && LOCAL_PLUGIN.test(readFileSync(path, "utf8"));
+	});
+
+/**
+ * `bun lint` in a package root; check mode is replayed from the memo while every path the run touched is unchanged.
+ * The trace sees what the config and the JavaScript plugins read; what Bun reads natively is named here.
+ */
+async function lintIn(pkg: string, args: string[], files: string[]): Promise<Res | undefined> {
+	if (mode !== "check" || !memo.enabled) return spawnLint(args, pkg);
+	const key = memo.key([base, "lint", bunLint, args, pkg]);
 	const hit = memo.get<Res>(key);
 	if (hit) return hit;
 	const trace = join(tmpdir(), `dlint-trace-${process.pid}-${traces++}`);
-	const options = `${process.env.NODE_OPTIONS ?? ""} --require ${join(DIR, "trace.cjs")}`.trim();
 	const started = Date.now();
-	const res = await spawn(cmd, pkg, { DLINT_TRACE: trace, NODE_OPTIONS: options });
+	const res = await spawnLint(args, pkg, { DLINT_TRACE: trace });
 	const deps = traceDeps(trace);
 	if (existsSync(trace)) unlinkSync(trace);
-	if (!res.signal && deps) memo.set(key, res, [...deps, ...moduleDirDeps(pkg), ...toolDeps(node, pkg)], started);
+	if (!res.signal && deps && !loadsLocalPlugin(deps)) {
+		const native = files.map((f) => `r${resolve(pkg, f)}`);
+		native.push(`r${join(pkg, SUPPRESSIONS)}`, `b${process.execPath}`);
+		for (const d of ancestors(pkg)) for (const f of ["package.json", "bunfig.toml"]) native.push(`r${join(d, f)}`);
+		memo.set(key, res, new Set([...deps, ...native, ...moduleDirDeps(pkg)]), started);
+	}
 	return res;
 }
 
 /**
- * Node resolves packages with stats the trace cannot see; which package a name resolves to changes only when a
+ * Packages are resolved with stats the trace cannot see; which package a name resolves to changes only when a
  * node_modules listing does (bun's isolated store names each version `.bun/<name>@<version>`).
  */
 function moduleDirDeps(dir: string): string[] {
@@ -404,9 +425,17 @@ function moduleDirDeps(dir: string): string[] {
 
 const rel = (dir: string, files: FilePlan[]) => files.map((f) => relative(dir, f.path));
 
-// Web: eslint and bun fmt from each package root, where its eslint-suppressions.json and .gitignore live.
-const eslint = [
-	join(BIN, "eslint"),
+// Web: bun lint (ESLint's config, rules and suppressions) and bun fmt from each package root, where its
+// eslint-suppressions.json and .gitignore live.
+const bunLint = [
+	process.execPath,
+	"lint",
+	// A project's own `lint` script (`dlint .`) would otherwise run in place of the linter.
+	"--no-script",
+	"--format",
+	"stylish",
+	// ESLint has no such inference, and it would read type files the memo does not know about.
+	"--no-infer-globals",
 	"--config",
 	join(DIR, "eslint.config.js"),
 	"--no-error-on-unmatched-pattern",
@@ -576,7 +605,8 @@ async function lintWeb(files: FilePlan[]): Promise<() => void> {
 		groups.map(([pkg, group]) => {
 			const extra =
 				mode === "write" ? ["--fix", ...(existsSync(join(pkg, SUPPRESSIONS)) ? ["--prune-suppressions"] : [])] : [];
-			return eslintIn(pkg, [...flags, ...extra, ...rel(pkg, group)]);
+			const targets = rel(pkg, group);
+			return lintIn(pkg, [...flags, ...extra, ...targets], targets);
 		}),
 	);
 	for (const [pkg] of groups) compactSuppressions(join(pkg, SUPPRESSIONS));
@@ -589,7 +619,7 @@ async function lintWeb(files: FilePlan[]): Promise<() => void> {
 async function suppressAll(pkg: string, files: FilePlan[]): Promise<void> {
 	const file = join(pkg, SUPPRESSIONS);
 	if (existsSync(file)) unlinkSync(file);
-	await spawn([...eslint, "--quiet", "--suppress-all", ...rel(pkg, files)], pkg);
+	await spawnLint(["--quiet", "--suppress-all", ...rel(pkg, files)], pkg);
 	if (existsSync(file) && Object.keys(JSON.parse(readFileSync(file, "utf8"))).length === 0) unlinkSync(file);
 	compactSuppressions(file);
 }

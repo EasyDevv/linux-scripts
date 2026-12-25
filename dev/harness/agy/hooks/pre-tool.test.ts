@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookInput } from "../lib/io.ts";
 import { loadState } from "../lib/state.ts";
-import { handlePreTool } from "./pre-tool.ts";
+import { handlePreTool, workerPreTool } from "./pre-tool.ts";
 
 let stateDir = "";
 let workDir = "";
@@ -34,6 +35,28 @@ function makeInput(name: string, args: Record<string, unknown>, conversationId =
 }
 
 describe("pre-tool", () => {
+	test("sudo runs without agy's hidden terminal, so it asks in the dashboard; a worker may not call it", async () => {
+		const sudo = makeInput("run_command", { CommandLine: "sudo id -u" });
+		const out = (await handlePreTool(sudo)) as { overwrite?: { CommandLine?: string } };
+		expect(out.overwrite?.CommandLine).toContain("exec setsid --wait bash -c 'sudo id -u'");
+		expect(await workerPreTool(sudo)).toMatchObject({ decision: "deny" });
+	});
+
+	test("a read-only folder is closed to the file tools and to shell scripts, for a worker too", async () => {
+		const locked = join(workDir, "src/lib/components/ui");
+		mkdirSync(locked, { recursive: true });
+		writeFileSync(join(locked, "a.ts"), "base\n");
+		spawnSync("git", ["init", "-q"], { cwd: workDir });
+		const edit = makeInput("edit_file", { Path: join(locked, "a.ts"), Target: "a", Replacement: "b" });
+		const shell = makeInput("run_command", { CommandLine: "python3 fix.py" });
+		for (const run of [handlePreTool, workerPreTool]) {
+			expect(await run(edit)).toMatchObject({ decision: "deny" });
+			const out = (await run(shell)) as { overwrite?: { CommandLine?: string } };
+			expect(out.overwrite?.CommandLine).toContain(`--ro-bind '${locked}'`);
+			expect(await run(makeInput("write_file", { Path: join(workDir, "b.ts"), Content: "" }))).toEqual({});
+		}
+	});
+
 	test("denies a whole-home search and rewrites pkill -f in-process", async () => {
 		expect(await handlePreTool(makeInput("run_command", { CommandLine: "find ~ -name x" }))).toMatchObject({
 			decision: "deny",

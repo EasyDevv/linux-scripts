@@ -28,7 +28,8 @@ not a to-do list for new work.
   needs no gate: it never lists routed skills.
 - Cannot: per-prompt model routing (a hook cannot switch the model mid-session), `find_tool` (agy has no deferred
   tool set), a guard `hint` on a successful result (PostToolUse gets no output; the text waits for the
-  next model call instead), `history` (hooks see only `lastUserInput`).
+  next model call instead), `history` (hooks see only `lastUserInput`), a compaction signal (no hook reports one, so
+  a skill claimed before it stays in `loaded` for that conversation).
 
 ## Common
 
@@ -73,7 +74,9 @@ and eval cases) were retired on 261220 (user-confirmed, dashboard plan
 ## `POST /v1/find_skill`
 
 - in: `{prompt, history?, cwd?, loaded?: string[]}` — `loaded` names (skills or rules) already in
-  context; they are never returned again.
+  context; they are never returned again. A compaction takes skill bodies and hints out of the context, so pi
+  drops the skill names from `loaded` then (`forgetSkills`, on resume too) and the next prompt judges them again;
+  rules stay in `loaded` because pi sends them again itself.
 - out: `{skills: [{name, path, description, p, body?}], rules: [{name, path, scope: "global"|"project", p,
   body}], candidates: number}` — a rule's `body` is its text without frontmatter. A skill carries `body`
   (its `SKILL.md` without frontmatter) only when the prompt version sets `limits.injectThreshold` and the

@@ -3,6 +3,7 @@
  * every role's routes and rewrites `summary.json` on each input change and every 5 minutes; this
  * module only reads that snapshot and formats it (never ranks), capped at 4 KB. When the benchmark
  * cache is a day old it starts `dash refresh` in the background, at most once an hour.
+ * Autopilot is per project: `readSummary` gives the snapshot as this session sees it.
  * Snapshot owner: `~/dev/dashboard/apps/server/src/routing/summary.rs`.
  */
 import { spawn } from "node:child_process";
@@ -31,6 +32,10 @@ export interface SummaryEntry {
 export interface RoutingSummary {
 	generatedAt?: number;
 	autopilot?: boolean;
+	/** One person works here: team-only playbook steps (pull requests, merges) are left out. */
+	solo?: boolean;
+	/** Projects that chose their own Autopilot, by folder; the rest follow `autopilot`. */
+	autopilotProjects?: Record<string, boolean>;
 	bindings?: { worker?: string; lead?: string };
 	reviewPolicy?: { mode?: string; rebuttal?: string };
 	main?: SummaryEntry;
@@ -64,12 +69,27 @@ export function summaryPath(env: NodeJS.ProcessEnv = process.env): string {
 	return join(orchestrationStateDir(env), "summary.json");
 }
 
-/** The parsed snapshot, or `undefined` when the file is missing, unreadable, or not an object. */
-export function readSummary(path: string = summaryPath()): RoutingSummary | undefined {
+/** A dashboard Thread is told (`DASH_AUTOPILOT`); a terminal takes the innermost project holding `cwd`. */
+function autopilotOf(summary: RoutingSummary, cwd: string, env: NodeJS.ProcessEnv): boolean | undefined {
+	if (env.DASH_AUTOPILOT === "on" || env.DASH_AUTOPILOT === "off") return env.DASH_AUTOPILOT === "on";
+	const own = Object.entries(summary.autopilotProjects ?? {})
+		.filter(([folder]) => cwd === folder || cwd.startsWith(`${folder}/`))
+		.sort(([a], [b]) => b.length - a.length)[0];
+	return own ? own[1] : summary.autopilot;
+}
+
+/** The parsed snapshot with this session's Autopilot, or `undefined` when the file is missing, unreadable, or not an
+ *  object. */
+export function readSummary(
+	path: string = summaryPath(),
+	cwd: string = process.cwd(),
+	env: NodeJS.ProcessEnv = process.env,
+): RoutingSummary | undefined {
 	try {
 		const value = JSON.parse(readFileSync(path, "utf8")) as unknown;
 		if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-		return value as RoutingSummary;
+		const summary = value as RoutingSummary;
+		return { ...summary, autopilot: autopilotOf(summary, cwd, env) };
 	} catch {
 		return undefined;
 	}
@@ -166,6 +186,10 @@ export function formatSummary(
 	];
 	const main = routesOf(summary.main, MAIN_ROUTES, "(", ")");
 	if (main.length > 0) head.push(`Main session: ${main.join(" > ")}`);
+	if (autopilotOn && summary.solo !== undefined)
+		head.push(
+			summary.solo ? "Solo: on (skip pull requests and every team-only step)" : "Solo: off (team playbooks apply)",
+		);
 	const mode = str(summary.reviewPolicy?.mode);
 	if (autopilotOn && mode) {
 		const rebuttal = str(summary.reviewPolicy?.rebuttal);
@@ -182,6 +206,14 @@ export function formatSummary(
 	const body = fitLines([...head, ...roles], Math.max(0, maxBytes - reserve));
 	const lines = body.length < head.length + roles.length ? [...body, ELLIPSIS, ...tail] : [...body, ...tail];
 	return fitLines(lines, maxBytes).join("\n");
+}
+
+/** The settings a person chose in the snapshot: while these hold, a text already in a prompt stays good. */
+export function settingsKey(summary: RoutingSummary): string {
+	const key: unknown[] = [summary.autopilot !== false, summary.reviewPolicy ?? null, summary.bindings ?? null];
+	// Left out while it is not said, so texts saved before `solo` existed keep their key.
+	if (summary.autopilot !== false && summary.solo !== undefined) key.push(summary.solo);
+	return JSON.stringify(key);
 }
 
 function benchmarksStale(summary: RoutingSummary, nowSecs: number): boolean {

@@ -116,10 +116,19 @@ function isHintedSkill(value: unknown): value is HintedSkill {
 	);
 }
 
+/**
+ * A compaction summarized the skill bodies and hints away. Rules are sent again whole; a skill is judged again
+ * on the next prompt, so its name must not stay among the ones the daemon leaves out (`loadedNames`).
+ */
+export function forgetSkills(state: SkillState): void {
+	state.skills.clear();
+}
+
 /** Rebuild the session's claims from its `decision-find-skill` entries, so resume keeps them. */
 export function restoreSkillState(entries: readonly unknown[]): SkillState {
 	const state = emptySkillState();
 	for (const entry of entries) {
+		if (isRecord(entry) && entry.type === "compaction") forgetSkills(state);
 		if (!isRecord(entry) || entry.type !== "custom" || entry.customType !== SKILL_ENTRY_TYPE) continue;
 		const data = entry.data;
 		if (!isRecord(data)) continue;

@@ -1,0 +1,2063 @@
+{
+	"schema": 1,
+	"feature": "find_skill",
+	"version": "v8",
+	"backend": "default",
+	"ladder": [
+		"openrouter/perplexity/pplx-decider-v1.3:free",
+		"openrouter/liquid/d1.3"
+	],
+	"casesPath": "/home/easydev/.local/share/scripts/dev/decision/evals/find_skill.jsonl",
+	"generatedAt": "2026-12-24T09:56:15.031Z",
+	"candidate": {
+		"summary": {
+			"version": "v8",
+			"cases": 88,
+			"answered": 88,
+			"unavailable": 0,
+			"skipped": 2,
+			"invalid": 0,
+			"metrics": {
+				"delegate": 1,
+				"answered": 1,
+				"exact": 0.6363636363636364,
+				"recall": 0.9791666666666665,
+				"precision": 0.8026515151515151,
+				"quiet": 0.9047619047619048,
+				"coverage": 1
+			},
+			"latency": {
+				"p50": 754,
+				"p95": 896,
+				"n": 86
+			},
+			"costUsd": 0,
+			"calibratedShare": 0.9883720930232558,
+			"backends": {
+				"openrouter/perplexity/pplx-decider-v1.3:free": 85
+			}
+		},
+		"outcomes": [
+			{
+				"index": 0,
+				"prompt": "svelte 컴포넌트에서 $effect가 몇 초마다 리셋돼",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 790,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 1,
+				"prompt": "다이얼로그 열 때마다 입력값이 폴링 때문에 원래 값으로 되돌아가. untrack 써야 하나?",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 867,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 2,
+				"prompt": "SvelteKit 라우트에 툴바와 배지 추가하고 rune 상태로 바꿔줘",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 713,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 3,
+				"prompt": "Add a retry button to the settings dialog in our Svelte app",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 716,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 4,
+				"prompt": "당근에서 RTX 3090 시세 수집해줘",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browse-site\",\"path\":\"/home/easydev/.agents/skills-routed/web/browse-site/SKILL.md\",\"description\":\"Site collection — 당근 daangn, 번개장터, 중고나라, 2CPU, 다나와, 디시, R…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 715,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 5,
+				"prompt": "CGV 용산 취소표 좌석 확인해줘",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browse-site\",\"path\":\"/home/easydev/.agents/skills-routed/web/browse-site/SKILL.md\",\"description\":\"Site collection — 당근 daangn, 번개장터, 중고나라, 2CPU, 다나와, 디시, R…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 721,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 6,
+				"prompt": "Collect the top posts from this Reddit thread and summarize",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browse-site\",\"path\":\"/home/easydev/.agents/skills-routed/web/browse-site/SKILL.md\",\"description\":\"Site collection — 당근 daangn, 번개장터, 중고나라, 2CPU, 다나와, 디시, R…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 680,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 7,
+				"prompt": "로그인이 필요한 페이지를 로그인 세션 저장해서 읽어와줘",
+				"expected": {
+					"skills": [
+						"browser"
+					],
+					"rules": [],
+					"delegate": {
+						"browser": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"browser\",\"path\":\"/home/easydev/.agents/skills-routed/web/browser/SKILL.md\",\"description\":\"Fetch, scrape, or render a web page with the `browser` CLI (headl…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 728,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 8,
+				"prompt": "pi -p 로 파일마다 요약 돌리는 스크립트 짜줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"pi-print"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 1 rules (asked 73 of 73)\",\"skills\":[],\"rules\":[{\"name\":\"pi-print\",\"path\":\"/home/easydev/.agents/rules-routed/pi-print.md\",\"scope\":\"global\",\"p\":0.996,\"body\":\"# Pi print mode\\n\\n- For `pi -p` / `pi --pr…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 689,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 9,
+				"prompt": "How should I call pi --print in a CI pipeline for a one-shot summary?",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"pi-print"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 1 rules (asked 73 of 73)\",\"skills\":[],\"rules\":[{\"name\":\"pi-print\",\"path\":\"/home/easydev/.agents/rules-routed/pi-print.md\",\"scope\":\"global\",\"p\":0.997,\"body\":\"# Pi print mode\\n\\n- For `pi -p` / `pi --pr…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 741,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 10,
+				"prompt": "새 로그인 화면을 .product 에 Loop 로 먼저 만들어줘",
+				"expected": {
+					"skills": [
+						"shape-product"
+					],
+					"rules": [
+						"design-themes",
+						"product-loop"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.6
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 3 rules (asked 81 of 81)\",\"skills\":[{\"name\":\"shape-product\",\"path\":\"/home/easydev/dev/tools/stash/.agents/skills-routed/research/shape-product/SKILL.md\",\"description\":\"Defines and edits `.product` Loo…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 877,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 11,
+				"prompt": "LOOP.md 에 새 surface 행 추가하고 page.svelte 초안 만들어",
+				"expected": {
+					"skills": [
+						"shape-product"
+					],
+					"rules": [
+						"design-themes",
+						"product-loop"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.6
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 3 rules (asked 81 of 81)\",\"skills\":[{\"name\":\"shape-product\",\"path\":\"/home/easydev/dev/tools/stash/.agents/skills-routed/research/shape-product/SKILL.md\",\"description\":\"Defines and edits `.product` Loo…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 782,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 12,
+				"prompt": "toss 테마 design.json 에 새 토큰을 승격해줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"design-themes"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 1 rules (asked 81 of 81)\",\"skills\":[],\"rules\":[{\"name\":\"design-themes\",\"path\":\"/home/easydev/dev/tools/stash/.agents/rules-routed/design-themes.md\",\"scope\":\"project\",\"p\":0.98,\"body\":\"# Design themes\\n…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 726,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 13,
+				"prompt": "라이브 사이트 사이드바를 draft 에 똑같이 포팅하고 padding gap 다시 측정해줘",
+				"expected": {
+					"skills": [
+						"shape-product"
+					],
+					"rules": [
+						"design-themes",
+						"product-loop"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 3 rules (asked 81 of 81)\",\"skills\":[{\"name\":\"shape-product\",\"path\":\"/home/easydev/dev/tools/stash/.agents/skills-routed/research/shape-product/SKILL.md\",\"description\":\"Defines and edits `.product` Loo…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 743,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 14,
+				"prompt": "대시보드 화면들 캡처 떠서 라이트 다크 일관성 맞춰줘",
+				"expected": {
+					"skills": [
+						"build-frontend"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 698,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 15,
+				"prompt": "대시보드 UX 정리하고 중복 버튼 지워줘",
+				"expected": {
+					"skills": [
+						"improve-ux"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"improve-ux\",\"path\":\"/home/easydev/.agents/skills-routed/build/improve-ux/SKILL.md\",\"description\":\"UX cleanup of an existing frontend — dashboard simplifica…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 717,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 16,
+				"prompt": "뭔가 좀 개선해줘. 알아서 해",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 746,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 17,
+				"prompt": "make the thing faster, you know which one",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 837,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 18,
+				"prompt": "새 스킬 하나 만들어줘. frontmatter 포함해서",
+				"expected": {
+					"skills": [
+						"write-skill"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"write-skill\",\"path\":\"/home/easydev/.agents/skills-routed/agent-meta/write-skill/SKILL.md\",\"description\":\"Creates a new agent skill or fixes its format: SKI…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 699,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 19,
+				"prompt": "always-on 규칙 하나 추가하고 싶어. 컨벤션 정리해줘",
+				"expected": {
+					"skills": [
+						"write-rule"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"write-rule\",\"path\":\"/home/easydev/.agents/skills-routed/agent-meta/write-rule/SKILL.md\",\"description\":\"Writes or revises an agent rule file in ~/.agents/ru…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 821,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 20,
+				"prompt": "이 skill 실행하다 계속 실패했어. SKILL.md 고쳐줘",
+				"expected": {
+					"skills": [
+						"improve-skill"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"improve-skill\",\"path\":\"/home/easydev/.agents/skills-routed/agent-meta/improve-skill/SKILL.md\",\"description\":\"Repairs an existing skill or runbook from real…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 695,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 21,
+				"prompt": "지난주 pi 세션 jsonl 분석해서 반복 실수 알려줘",
+				"expected": {
+					"skills": [
+						"analyze-pi-sessions"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"analyze-pi-sessions\",\"path\":\"/home/easydev/.agents/skills-routed/agent-meta/analyze-pi-sessions/SKILL.md\",\"description\":\"pi 세션 분석 — pi --session, pi sessio…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 710,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 22,
+				"prompt": "ratatui 로 두 패널 TUI 크레이트 만들어줘",
+				"expected": {
+					"skills": [
+						"build-terminal"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 0,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 711,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 23,
+				"prompt": "bun 터미널 스크립트에 화살표 선택 메뉴랑 help 그룹 추가해줘",
+				"expected": {
+					"skills": [
+						"build-terminal"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-terminal\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-terminal/SKILL.md\",\"description\":\"Builds a Go Bubble Tea v2 terminal tool: alt-scre…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 718,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 24,
+				"prompt": "조사 문서를 결론 먼저 쓰는 형식으로 docs 에 작성해줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 700,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 25,
+				"prompt": "ASCII 와이어프레임으로 레이아웃 초안 그려줘",
+				"expected": {
+					"skills": [
+						"write-ascii-draft"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.16666666666666666
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 4 rules (asked 92 of 92)\",\"skills\":[{\"name\":\"write-ascii-draft\",\"path\":\"/home/easydev/dev/dashboard/.agents/skills-routed/writing/write-ascii-draft/SKILL.md\",\"description\":\"ASCII layout drafts (아스키, w…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 839,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 26,
+				"prompt": "Actix 핸들러에 admin 권한 체크하고 CORS 허용 목록 설정해줘",
+				"expected": {
+					"skills": [
+						"build-backend"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"build-backend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-backend/SKILL.md\",\"description\":\"HTTP API + auth — Actix/Rust handlers, login/sessio…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 717,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 27,
+				"prompt": "로컬 LLM 서버용 GPU 가격 대비 성능 비교해서 견적 짜줘",
+				"expected": {
+					"skills": [
+						"evaluate-hardware-value"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"evaluate-hardware-value\",\"path\":\"/home/easydev/.agents/skills-routed/research/evaluate-hardware-value/SKILL.md\",\"description\":\"Hardware price-performance f…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 824,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 28,
+				"prompt": "ComfyUI 결과 이미지를 1-5점으로 블라인드 평가하는 페이지 만들어줘",
+				"expected": {
+					"skills": [
+						"evaluate-image-preference"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"evaluate-image-preference\",\"path\":\"/home/easydev/.agents/skills-routed/research/evaluate-image-preference/SKILL.md\",\"description\":\"Rate generated images bl…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 695,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 29,
+				"prompt": "Discord 알림에서 ERROR 이상일 때만 멘션하게 바꿔줘",
+				"expected": {
+					"skills": [
+						"notifier"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"notifier\",\"path\":\"/home/easydev/.agents/skills-routed/system/notifier/SKILL.md\",\"description\":\"VPS Discord alerts — vps-alert, Discord webhooks, CrowdSec/F…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 709,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 30,
+				"prompt": "https://github.com/foo/bar 프로젝트를 참고하라",
+				"expected": {
+					"skills": [
+						"sync-reference-repo"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"sync-reference-repo\",\"path\":\"/home/easydev/.agents/skills-routed/git/sync-reference-repo/SKILL.md\",\"description\":\"Clone or update a GitHub repo into ~/.ref…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 685,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 31,
+				"prompt": "모듈 인터페이스를 더 깊게 설계하고 seam 을 어디에 둘지 정리해줘",
+				"expected": {
+					"skills": [
+						"codebase-design"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"codebase-design\",\"path\":\"/home/easydev/.agents/skills-routed/build/codebase-design/SKILL.md\",\"description\":\"Module design — deep modules, interfaces, seams…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 729,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 32,
+				"prompt": "KDE 에서 한글을 클립보드로 붙여넣는 키 입력 자동화해줘",
+				"expected": {
+					"skills": [
+						"operate-kde-desktop"
+					],
+					"rules": [],
+					"delegate": {
+						"operate-kde-desktop": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"operate-kde-desktop\",\"path\":\"/home/easydev/.agents/skills-routed/system/operate-kde-desktop/SKILL.md\",\"description\":\"Computer use on KDE Plasma Wayland wit…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 854,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 33,
+				"prompt": "what is the capital of France",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 697,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 34,
+				"prompt": "Explain what a monad is in simple terms",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 688,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 35,
+				"prompt": "git log 최근 5개만 보여줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 710,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 36,
+				"prompt": "안녕, 오늘 기분 어때?",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 716,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 37,
+				"prompt": "고마워!",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"skipped\",\"reason\":\"acknowledgement\",\"skills\":[],\"rules\":[],\"candidates\":0}",
+				"costUsd": 0,
+				"status": "skipped"
+			},
+			{
+				"index": 38,
+				"prompt": "config.jsonc 의 quick 프로필 맨 앞에 새 무료 모델을 추가해줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"config-jsonc"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 1 rules (asked 75 of 76)\",\"skills\":[],\"rules\":[{\"name\":\"config-jsonc\",\"path\":\"/home/easydev/.pi/agent/.agents/rules-routed/config-jsonc.md\",\"scope\":\"project\",\"p\":1,\"body\":\"# config.jsonc\\n\\n- Edit `/h…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 734,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 39,
+				"prompt": "permission.bash 에 rm -rf 를 trash-put 으로 바꾸는 규칙을 넣어줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"config-jsonc"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 1 rules (asked 76 of 76)\",\"skills\":[{\"name\":\"write-rule\",\"path\":\"/home/easydev/.agents/skills-routed/agent-meta/write-rule/SKILL.md\",\"description\":\"Writes or revises an agent rule file in ~/.agents/ru…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 849,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 40,
+				"prompt": "subagent 가 429를 받으면 같은 provider 형제 작업을 취소하도록 고쳐줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"provider-errors"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 2 rules (asked 76 of 76)\",\"skills\":[],\"rules\":[{\"name\":\"provider-errors\",\"path\":\"/home/easydev/.pi/agent/.agents/rules-routed/provider-errors.md\",\"scope\":\"project\",\"p\":0.997,\"body\":\"# Provider Errors\\…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 733,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 41,
+				"prompt": "codex family 에 codex-sub-review 서브에이전트를 추가해줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"subagent"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 1 rules (asked 76 of 76)\",\"skills\":[],\"rules\":[{\"name\":\"subagent\",\"path\":\"/home/easydev/.pi/agent/.agents/rules-routed/subagent.md\",\"scope\":\"project\",\"p\":0.998,\"body\":\"# Upstream subagents\\n\\n- Add `<…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 729,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 42,
+				"prompt": "config.jsonc 에서 port 를 8080 으로 바꿔줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 73 of 73)\",\"skills\":[],\"rules\":[],\"candidates\":73}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 715,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 43,
+				"prompt": "docs/plan 아래에 새 계획 문서를 쓰려고 해. 어떤 skill을 써야 하는지 이름만 한 줄로 답해.",
+				"expected": {
+					"skills": [
+						"write-plan"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 76 of 76)\",\"skills\":[{\"name\":\"write-plan\",\"path\":\"/home/easydev/.agents/skills-routed/writing/write-plan/SKILL.md\",\"description\":\"Agent-facing plan docs (계획 문서, 기획, docs/plan, plan 갱신) …",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 710,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 44,
+				"prompt": "docs/study 에 있는 260906-skill-offload.md 를 docs/offload 로 옮기고 링크도 고쳐줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 76 of 76)\",\"skills\":[],\"rules\":[],\"candidates\":76}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 738,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 45,
+				"prompt": "",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"config-jsonc"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 rules, 0 skills by path\",\"skills\":[],\"rules\":[{\"name\":\"config-jsonc\",\"path\":\"/home/easydev/.pi/agent/.agents/rules-routed/config-jsonc.md\",\"scope\":\"project\",\"p\":1,\"body\":\"# config.jsonc\\n\\n- Edit `/home/easyd…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 0
+			},
+			{
+				"index": 46,
+				"prompt": "extensions/lib/usage-policy.ts 에서 402 응답도 quota-exhausted 로 분류되는지 확인하고 고쳐줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"provider-errors"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 2 rules (asked 74 of 76)\",\"skills\":[{\"name\":\"write-pi-extension\",\"path\":\"/home/easydev/.agents/skills-routed/agent-meta/write-pi-extension/SKILL.md\",\"description\":\"Create and revise Pi TypeScript exte…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 754,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 47,
+				"prompt": "README.md 에 설치 방법 한 줄 추가해줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 76 of 76)\",\"skills\":[],\"rules\":[],\"candidates\":76}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 726,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 48,
+				"prompt": ".product/LOOP.md 에 Side 화면 하나를 추가해줘: 구독 관리",
+				"expected": {
+					"skills": [
+						"shape-product"
+					],
+					"rules": [
+						"product-loop",
+						"design-themes"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.6
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 3 rules (asked 78 of 79)\",\"skills\":[{\"name\":\"shape-product\",\"path\":\"/home/easydev/dev/marketing/my-blog/.agents/skills-routed/research/shape-product/SKILL.md\",\"description\":\"Defines and edits `.produc…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 731,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 49,
+				"prompt": "이번 결과를 정리해서 docs/eval 에 결론 먼저 보고서로 남겨줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 76 of 76)\",\"skills\":[],\"rules\":[],\"candidates\":76}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 728,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 50,
+				"prompt": "property-portal 서버를 executor로 재시작하고 최근 로그 좀 봐줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"cmd.executor"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 1 rules (asked 94 of 94)\",\"skills\":[],\"rules\":[{\"name\":\"cmd.executor\",\"path\":\"/home/easydev/dev/product/property-portal/.agents/rules-routed/cmd.executor.md\",\"scope\":\"project\",\"p\":0.995,\"body\":\"# cmd.…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 839,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 51,
+				"prompt": "ovh-vps 에 Caddy 설정 바꿔서 새 서브도메인 붙여줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"ovh-vps"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 1 rules (asked 94 of 94)\",\"skills\":[],\"rules\":[{\"name\":\"ovh-vps\",\"path\":\"/home/easydev/dev/product/property-portal/.agents/rules-routed/ovh-vps.md\",\"scope\":\"project\",\"p\":0.994,\"body\":\"# ovh-vps\\n\\n- `…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 1046,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 52,
+				"prompt": "리스트 페이지에 다운로드 버튼이 안 붙는 문제, MutationObserver 로 다시 바인딩하게 고쳐줘",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"userscript-observers"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 1 rules (asked 77 of 77)\",\"skills\":[],\"rules\":[{\"name\":\"userscript-observers\",\"path\":\"/home/easydev/dev/tampermonkey/.agents/rules-routed/userscript-observers.md\",\"scope\":\"project\",\"p\":0.992,\"body\":\"#…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 740,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 53,
+				"prompt": "Firefox Android에서 팝업 설정 버튼이 options 페이지로 안 넘어가",
+				"expected": {
+					"skills": [],
+					"rules": [
+						"browser-extension",
+						"stack-svelte-wxt"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.6666666666666666
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"0 skills, 3 rules (asked 77 of 77)\",\"skills\":[],\"rules\":[{\"name\":\"browser-extension\",\"path\":\"/home/easydev/dev/extensions/ebook-scroller/.agents/rules-routed/browser-extension.md\",\"scope\":\"project\",\"p\":0.991,\"b…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 733,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 54,
+				"prompt": "apps/server에 프로젝트 삭제 API 엔드포인트를 추가하고 클라이언트 api.ts에서 호출하게 해줘",
+				"expected": {
+					"skills": [
+						"build-backend"
+					],
+					"rules": [
+						"stack-rust",
+						"stack-svelte"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 0.6666666666666666,
+					"precision": 0.6666666666666666
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 2 rules (asked 79 of 81)\",\"skills\":[{\"name\":\"build-backend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-backend/SKILL.md\",\"description\":\"HTTP API + auth — Actix/Rust handlers, login/sessio…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 852,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 55,
+				"prompt": "README 오타 하나만 고쳐줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 84 of 84)\",\"skills\":[],\"rules\":[],\"candidates\":84}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 816,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 56,
+				"prompt": "이 기능 계획 문서를 docs/plan 에 써줘. Clarity 10 까지 물어보고 시작해",
+				"expected": {
+					"skills": [
+						"write-plan"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 92 of 92)\",\"skills\":[{\"name\":\"write-plan\",\"path\":\"/home/easydev/.agents/skills-routed/writing/write-plan/SKILL.md\",\"description\":\"Agent-facing plan docs (계획 문서, 기획, docs/plan, plan 갱신) …",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 786,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 57,
+				"prompt": "intent 문서를 plan 에 합치고 결정 바뀐 부분 반영해줘",
+				"expected": {
+					"skills": [
+						"write-plan"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 92 of 92)\",\"skills\":[{\"name\":\"write-plan\",\"path\":\"/home/easydev/.agents/skills-routed/writing/write-plan/SKILL.md\",\"description\":\"Agent-facing plan docs (계획 문서, 기획, docs/plan, plan 갱신) …",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 816,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 58,
+				"prompt": "{\"url\":\"/projects\",\"src\":\"apps/client/src/routes/projects/+page.svelte:L2162\",\"xpath\":\"//div[contains(@class,'board-main') and contains(@class,'flex') and contains(@class,'min-w-0')]\",\"task\":\"기본적으로 좌우 스플릿으로 구성\\n\\n터미널 bar 가 위로\"} 를 dashboard 의 chat 창에 입력시 에러 발생.",
+				"expected": {
+					"skills": [
+						"bun-webview",
+						"shadcn-svelte"
+					],
+					"rules": [
+						"cmd.executor",
+						"stack-svelte-tauri"
+					],
+					"delegate": {
+						"bun-webview": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 0.5,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 3 rules (asked 89 of 92)\",\"skills\":[{\"name\":\"bun-webview\",\"path\":\"/home/easydev/.agents/skills-routed/web/bun-webview/SKILL.md\",\"description\":\"Reproduces a live UI bug in Chrome through CDP by driving…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 802,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 59,
+				"prompt": "1번, bun-webview 로 실제 수행해보고 판단",
+				"expected": {
+					"skills": [
+						"bun-webview"
+					],
+					"rules": [],
+					"delegate": {
+						"bun-webview": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 92 of 92)\",\"skills\":[{\"name\":\"bun-webview\",\"path\":\"/home/easydev/.agents/skills-routed/web/bun-webview/SKILL.md\",\"description\":\"Reproduces a live UI bug in Chrome through CDP by driving…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 815,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 60,
+				"prompt": "폰을 adb 로 연결, dry Run 을 돌려보고 보완한다.",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 690,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 61,
+				"prompt": "잠금을 풀었다.",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"skipped\",\"reason\":\"short continuation\",\"skills\":[],\"rules\":[],\"candidates\":0}",
+				"costUsd": 0,
+				"status": "skipped"
+			},
+			{
+				"index": 62,
+				"prompt": "이제 실제 폰에서 dry run 을 돌려 확인해 보자.",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 786,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 63,
+				"prompt": "35211 포트에서 열림. 다시 시도",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 773,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 64,
+				"prompt": "폰 화면 캡처해서 지금 어떻게 보이는지 확인해줘",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 790,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 65,
+				"prompt": "에뮬레이터 띄우고 앱 실행해서 입력창에 한글이 제대로 들어가는지 테스트해줘",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 768,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 66,
+				"prompt": "adb input swipe 로 목록 스크롤이 안 돼. 왜 이래?",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 786,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 67,
+				"prompt": "Run the macro on my phone and screenshot the result to verify it",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 765,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 68,
+				"prompt": "adb 가 뭐야? 한 문단으로 설명해줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 86 of 86)\",\"skills\":[],\"rules\":[],\"candidates\":86}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 792,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 69,
+				"prompt": "Android Studio 대신 android CLI 로 새 프로젝트 만들어줘",
+				"expected": {
+					"skills": [
+						"android-cli"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"android-cli\",\"path\":\"/home/easydev/.agents/skills-routed/system/android-cli/SKILL.md\",\"description\":\"Drives the `android` CLI: create projects, deploy, man…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 772,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 70,
+				"prompt": "cooldown.ts 단위 테스트에 60시간 경계 케이스 추가해줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 86 of 86)\",\"skills\":[],\"rules\":[],\"candidates\":86}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 771,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 71,
+				"prompt": "스크린 조광기 앱은 어떤 원리로 화면을 어둡게 해? 설명만",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0,
+					"quiet": 0
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"reverse-engineer-anything\",\"path\":\"/home/easydev/.agents/skills-routed/research/reverse-engineer-anything/SKILL.md\",\"description\":\"Reverse engineers binari…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 777,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 72,
+				"prompt": "스크린샷이 어둡게 나와. 폰에 깔린 조광기 오버레이가 원인인지 adb 로 확인해줘",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 772,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 73,
+				"prompt": "uiautomator dump 로 현재 화면 요소 좌표 뽑아서 확인 버튼 눌러봐",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 788,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 74,
+				"prompt": "실제 기기에서 한번 돌려보고 결과 알려줘",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.3333333333333333
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 788,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 75,
+				"prompt": "폰 알림창 내리고 설정 앱에서 와이파이 상태 보여줘",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 898,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 76,
+				"prompt": "무선 디버깅 켰어. 이제 해보자",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 917,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 77,
+				"prompt": "아까 실패한 부분 폰에서 다시 눌러보면서 확인해",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0.5
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 780,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 78,
+				"prompt": "앱이 폰에 설치돼 있는지 보고 실행해서 logcat 에러 확인해줘",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 780,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 79,
+				"prompt": "쿨타임 뱃지를 리스트 행에 추가해줘 (svelte)",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 0,
+					"recall": 1,
+					"precision": 0,
+					"quiet": 0
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 1 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 765,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 80,
+				"prompt": "Gradle 빌드 에러 해결해줘: Could not resolve com.android.tools.build",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 86 of 86)\",\"skills\":[],\"rules\":[],\"candidates\":86}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 806,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 81,
+				"prompt": "iOS 시뮬레이터에서 앱 테스트하는 방법 알려줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 86 of 86)\",\"skills\":[],\"rules\":[],\"candidates\":86}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 896,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 82,
+				"prompt": "잠금을 풀었다고 쳐. 로직 설명만 해줘",
+				"expected": {
+					"skills": [],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1,
+					"quiet": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"nothing applies (asked 86 of 86)\",\"skills\":[],\"rules\":[],\"candidates\":86}",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 771,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 83,
+				"prompt": "screenrecord 로 실행 과정을 녹화하고 프레임별로 어떤 탭이 일어났는지 봐줘",
+				"expected": {
+					"skills": [
+						"control-android"
+					],
+					"rules": [],
+					"delegate": {}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 86 of 86)\",\"skills\":[{\"name\":\"control-android\",\"path\":\"/home/easydev/.agents/skills-routed/system/control-android/SKILL.md\",\"description\":\"Drive a real phone or an Android emulator over…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 810,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 84,
+				"prompt": "{\"url\":\"/projects\",\"src\":\"apps/client/src/lib/workspace/conversation.svelte:L77\",\"xpath\":\"(//div[@data-role='conversation']//p)[1]\",\"task\":\"일부 내용이 삐져나간 이슈\"} {\"url\":\"/projects\",\"src\":\"apps/client/src/lib/workspace/side-panel.svelte:L87\",\"xpath\":\"(//aside[@data-role='side-panel']//div)[4]\",\"task\":\"드래…",
+				"expected": {
+					"skills": [
+						"build-frontend",
+						"elevate-aesthetics",
+						"shadcn-svelte"
+					],
+					"rules": [
+						"cmd.executor",
+						"product-loop-dashboard",
+						"stack-svelte"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 3 rules (asked 89 of 92)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 831,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 85,
+				"prompt": "{\"url\":\"/projects\",\"src\":\"apps/client/src/lib/workspace/thread-usage.svelte:L39\",\"xpath\":\"//button[@data-role='thread-usage']//span[normalize-space()='34%of the context used']\",\"task\":\"34.3%/400k 같은 형식으로 할것. cleanup 은 pi 기본이 75% 인데 이 부분도 간략화하여 표기. 컨텍스트와 연계하여 표기해야한다.\"} {\"url\":\"/projects\",\"src\":\"node…",
+				"expected": {
+					"skills": [
+						"build-frontend",
+						"elevate-aesthetics",
+						"improve-ux"
+					],
+					"rules": [
+						"cmd.executor",
+						"product-loop-dashboard",
+						"stack-svelte"
+					]
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"3 skills, 3 rules (asked 89 of 92)\",\"skills\":[{\"name\":\"build-frontend\",\"path\":\"/home/easydev/.agents/skills-routed/build/build-frontend/SKILL.md\",\"description\":\"Builds and fixes Svelte SPA screens. Use when bui…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 848,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 86,
+				"prompt": "https://youtu.be/yXI04FUNxEE 를 전사하고 주요내용을 docs/ 에 저장",
+				"expected": {
+					"skills": [
+						"browse-site"
+					],
+					"rules": [],
+					"delegate": {
+						"browse-site": "quick"
+					}
+				},
+				"metrics": {
+					"delegate": 1,
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"1 skills, 0 rules (asked 83 of 83)\",\"skills\":[{\"name\":\"browse-site\",\"path\":\"/home/easydev/.agents/skills-routed/web/browse-site/SKILL.md\",\"description\":\"Site collection — 당근 daangn, 번개장터, 중고나라, 2CPU, 다나와, 디시, R…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 942,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			},
+			{
+				"index": 87,
+				"prompt": "영상 편집 중인데 assets/interview.mp4 를 전사해서 자막 타이밍 맞춰줘",
+				"expected": {
+					"skills": [
+						"hyperframes",
+						"media-use"
+					],
+					"rules": []
+				},
+				"metrics": {
+					"answered": 1,
+					"exact": 1,
+					"recall": 1,
+					"precision": 1
+				},
+				"got": "{\"status\":\"routed\",\"reason\":\"2 skills, 0 rules (asked 73 of 73)\",\"skills\":[{\"name\":\"media-use\",\"path\":\"/home/easydev/.agents/skills-routed/media/media-use/SKILL.md\",\"description\":\"Gets or makes any media for a HyperFrames video - music, so…",
+				"costUsd": 0,
+				"status": "routed",
+				"latencyMs": 705,
+				"backend": "openrouter/perplexity/pplx-decider-v1.3:free",
+				"calibrated": true
+			}
+		]
+	},
+	"verdict": {
+		"mode": "floor",
+		"holds": true,
+		"floors": [
+			{
+				"metric": "recall",
+				"floor": 0.9,
+				"value": 0.9791666666666665,
+				"ok": true
+			}
+		],
+		"better": [],
+		"worse": [],
+		"guards": [],
+		"reasons": []
+	}
+}

@@ -1,6 +1,6 @@
 // The one file classifier behind dlint, the agent hooks and Ship: path → language, the tools that own it, and the
 // roots those tools run from. Nothing else decides which tool touches which file.
-//   web     js/ts/svelte/css → prettier + eslint, from the package root (its eslint-suppressions.json, .gitignore)
+//   web     js/ts/svelte/css → bun fmt + bun lint, from the package root (its eslint-suppressions.json, .gitignore)
 //   rust    rs               → rustfmt (per file, skip_children, crate edition) + clippy per crate
 //   python  py               → ruff format + ruff check
 //   shell   sh/bash, or no extension with a sh/bash/dash shebang → shfmt + shellcheck
@@ -14,7 +14,7 @@ export type Lang = "web" | "rust" | "python" | "shell" | "go";
 export type FilePlan = {
 	path: string;
 	lang: Lang;
-	/** Nearest package.json directory inside the repo, else the repo root: where eslint and prettier run. */
+	/** Nearest package.json directory inside the repo, else the repo root: where bun lint and bun fmt run. */
 	packageRoot: string;
 	/** Rust only: the crate directory and its resolved edition. */
 	crate?: { root: string; edition: string };

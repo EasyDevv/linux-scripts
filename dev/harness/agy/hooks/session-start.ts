@@ -14,6 +14,7 @@ import { projectRootOf } from "../../core/skills.ts";
 import { collectRuleFiles, formatRulesPrompt } from "../../core/agent-rules.ts";
 import { formatSummary, maybeRefresh, readSummary, type RefreshOptions } from "../../core/routing-summary.ts";
 import { cwdOf, type HookInput, inject, runHook } from "../lib/io.ts";
+import { protectionNote } from "../lib/protection.ts";
 import { readSkillsCache, unflaggedFromCache } from "../lib/skill-dirs.ts";
 import { stateDir, withState } from "../lib/state.ts";
 
@@ -56,10 +57,11 @@ export interface SessionStartOptions {
 export function routingSummaryText(
 	opts: SessionStartOptions["routingSummary"] = {},
 	env: Record<string, string | undefined> = process.env,
+	cwd: string = process.cwd(),
 ): string {
 	if (env.PI_SUBAGENT === "1") return "";
 	try {
-		const summary = readSummary(opts.path);
+		const summary = readSummary(opts.path, cwd, env);
 		const now = opts.nowSecs ?? Math.floor(Date.now() / 1000);
 		maybeRefresh(summary, now, opts.refresh);
 		return formatSummary(summary, now);
@@ -107,7 +109,7 @@ export function handleSessionStart(input: HookInput, opts: SessionStartOptions =
 		if (process.env.AGY_BRIDGE_DEBUG === "1") console.error(error);
 	}
 
-	return inject([text, routingSummaryText(opts.routingSummary)]);
+	return inject([text, protectionNote(cwd), routingSummaryText(opts.routingSummary, process.env, cwd)]);
 }
 
 if (import.meta.main) await runHook((input) => handleSessionStart(input));

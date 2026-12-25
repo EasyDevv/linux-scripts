@@ -1,26 +1,11 @@
 #!/usr/bin/env bun
 
 import { getMainRoot } from "./git";
+import type { Flags } from "./git";
 import { cmdNew, cmdList, cmdApply, cmdMerge, cmdStatus, cmdRm } from "./cmds";
 import { cmdDiff } from "./diff";
 
 // ── Flags ──
-
-export interface Flags {
-	positional: string[];
-	symlinks: string[];
-	copies: string[];
-	branch?: string;
-	dryRun: boolean;
-	force: boolean;
-	noPrompt: boolean;
-	patch: boolean;
-	json: boolean;
-	squash: boolean;
-	rstSrc: boolean;
-	rmSrc: boolean;
-	keepBranch: boolean;
-}
 
 const BOOL_FLAGS = new Set([
 	"dry-run",
@@ -56,9 +41,7 @@ function validateFlags(flags: Flags, sub: string): void {
 	for (const [flag, scopes] of Object.entries(FLAG_SCOPES)) {
 		const camel = flag.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 		if ((flags as any)[camel] && !scopes.includes(sub as FlagScope)) {
-			throw new Error(
-				`--${flag} is only valid with: ${scopes.join(", ")} (used: ${sub})`,
-			);
+			throw new Error(`--${flag} is only valid with: ${scopes.join(", ")} (used: ${sub})`);
 		}
 	}
 }
@@ -82,8 +65,7 @@ export function parseFlags(args: string[]): Flags {
 	while (i < args.length) {
 		const a = args[i];
 		if (BOOL_FLAGS.has(a.slice(2))) {
-			(f as any)[a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] =
-				true;
+			(f as any)[a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = true;
 			i++;
 		} else if (VAL_FLAGS.has(a.slice(2))) {
 			const k = a.slice(2);
@@ -96,11 +78,7 @@ export function parseFlags(args: string[]): Flags {
 			else if (k === "copy") f.copies.push(args[i]);
 			else f.branch = args[i];
 			i++;
-		} else if (
-			a.startsWith("--symlink=") ||
-			a.startsWith("--copy=") ||
-			a.startsWith("--branch=")
-		) {
+		} else if (a.startsWith("--symlink=") || a.startsWith("--copy=") || a.startsWith("--branch=")) {
 			const eq = a.indexOf("=");
 			const k = a.slice(2, eq);
 			const v = a.slice(eq + 1);
@@ -121,19 +99,11 @@ export function parseFlags(args: string[]): Flags {
 
 // ── Help data ──
 
-const SUBCOMMAND_HELP: Record<
-	string,
-	{ description: string; usage: string; examples: string[]; seeAlso: string[] }
-> = {
+const SUBCOMMAND_HELP: Record<string, { description: string; usage: string; examples: string[]; seeAlso: string[] }> = {
 	new: {
 		description: "Create a new worktree",
 		usage: "atree new [slot]",
-		examples: [
-			"atree new",
-			"atree new 1",
-			"atree new 1 --symlink .env",
-			"atree new --branch feature/x 1",
-		],
+		examples: ["atree new", "atree new 1", "atree new 1 --symlink .env", "atree new --branch feature/x 1"],
 		seeAlso: ["apply", "diff"],
 	},
 	ls: {
@@ -151,34 +121,19 @@ const SUBCOMMAND_HELP: Record<
 	diff: {
 		description: "Show changes across worktrees",
 		usage: "atree diff [slot]",
-		examples: [
-			"atree diff",
-			"atree diff 1",
-			"atree diff --patch",
-			"atree diff --json",
-		],
+		examples: ["atree diff", "atree diff 1", "atree diff --patch", "atree diff --json"],
 		seeAlso: ["merge", "rm"],
 	},
 	merge: {
 		description: "Merge a worktree branch into main",
 		usage: "atree merge <slot>",
-		examples: [
-			"atree merge 1",
-			"atree merge 1 --squash",
-			"atree merge 1 --rm-src",
-			"atree merge 1 --rst-src",
-		],
+		examples: ["atree merge 1", "atree merge 1 --squash", "atree merge 1 --rm-src", "atree merge 1 --rst-src"],
 		seeAlso: ["diff", "rm"],
 	},
 	rm: {
 		description: "Remove worktree + branch (with confirm)",
 		usage: "atree rm <slot>",
-		examples: [
-			"atree rm 1",
-			"atree rm 1 --force",
-			"atree rm 1 --keep-branch",
-			"atree rm 1 --dry-run",
-		],
+		examples: ["atree rm 1", "atree rm 1 --force", "atree rm 1 --keep-branch", "atree rm 1 --dry-run"],
 		seeAlso: ["diff"],
 	},
 	status: {
@@ -219,14 +174,8 @@ const FLAG_DESC: Record<string, string> = {
 // ── Help functions ──
 
 function showGeneralHelp(): void {
-	const maxName = Math.max(
-		...Object.keys(SUBCOMMAND_HELP).map((s) => `${s}`.length),
-	);
-	const lines: string[] = [
-		`atree - Git worktree manager\n`,
-		`Usage:\n  atree <command> [options]\n`,
-		"Commands:",
-	];
+	const maxName = Math.max(...Object.keys(SUBCOMMAND_HELP).map((s) => `${s}`.length));
+	const lines: string[] = [`atree - Git worktree manager\n`, `Usage:\n  atree <command> [options]\n`, "Commands:"];
 	for (const [sub, info] of Object.entries(SUBCOMMAND_HELP)) {
 		lines.push(`  ${sub.padEnd(maxName)}  ${info.description}`);
 	}
@@ -236,10 +185,7 @@ function showGeneralHelp(): void {
 
 function showSubcommandHelp(sub: string): void {
 	const info = SUBCOMMAND_HELP[sub];
-	const lines: string[] = [
-		`atree ${sub} - ${info.description}\n`,
-		`Usage:\n  ${info.usage}\n`,
-	];
+	const lines: string[] = [`atree ${sub} - ${info.description}\n`, `Usage:\n  ${info.usage}\n`];
 
 	const relevantFlags = Object.entries(FLAG_SCOPES)
 		.filter(([_, scopes]) => scopes.includes(sub as FlagScope))

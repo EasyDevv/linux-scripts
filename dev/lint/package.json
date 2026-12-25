@@ -2,7 +2,7 @@
 	"name": "shared-lint",
 	"private": true,
 	"type": "module",
-	"packageManager": "bun@1.4.4",
+	"packageManager": "bun@1.5.0",
 	"dependencies": {
 		"@eslint/js": "10.0.1",
 		"@shadcn/lint": "0.2.0",
@@ -15,5 +15,8 @@
 		"svelte": "5.57.1",
 		"svelte-eslint-parser": "1.8.1",
 		"typescript-eslint": "8.71.0"
+	},
+	"devDependencies": {
+		"tailwindcss": "4.3.3"
 	}
 }

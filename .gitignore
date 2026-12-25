@@ -82,3 +82,7 @@ dev/pk/bin/
 git/ship/bin/
 meta/set-rules/bin/
 dev/netbird/go/bin/
+
+# Benchmark run output and generated fixtures (nested repos; tasks.py rebuilds fixtures)
+dev/archive/cc-proxy/bench/261115-real/runs/
+dev/archive/cc-proxy/bench/261115-real/fixtures/

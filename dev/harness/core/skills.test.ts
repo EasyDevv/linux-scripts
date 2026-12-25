@@ -14,6 +14,7 @@ import {
 	routedName,
 	projectRootOf,
 	routedSkillRoots,
+	forgetSkills,
 	formatFindSkillTool,
 	formatSkillHint,
 	formatTouchMessage,
@@ -174,6 +175,28 @@ describe("fallback entries", () => {
 				),
 			),
 		).toContain("- r: /r/r.md [fallback]");
+	});
+});
+
+describe("a compaction", () => {
+	test("lets a skill be found again and keeps the rules", () => {
+		const state = emptySkillState();
+		const first = claimResult(state, result(), false);
+		expect(claimResult(state, result(), false).skills).toEqual([]);
+		const rules = [...state.rules.keys()];
+		forgetSkills(state);
+		expect(loadedNames(state)).toEqual(rules);
+		expect(claimResult(state, result(), false).skills).toEqual(first.skills);
+	});
+
+	test("counts on resume too: only skills claimed after it are loaded", () => {
+		const entry = (name: string) => ({
+			type: "custom",
+			customType: SKILL_ENTRY_TYPE,
+			data: { skills: [{ name, path: `/s/${name}`, description: name }], rules: [] },
+		});
+		const state = restoreSkillState([entry("before"), { type: "compaction" }, entry("after")]);
+		expect(loadedNames(state)).toEqual(["after"]);
 	});
 });
 

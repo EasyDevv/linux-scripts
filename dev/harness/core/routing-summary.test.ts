@@ -7,6 +7,7 @@ import {
 	maybeRefresh,
 	readSummary,
 	REFRESH_INTERVAL_SECS,
+	settingsKey,
 	type RoutingSummary,
 	SUMMARY_MAX_BYTES,
 } from "./routing-summary.ts";
@@ -176,6 +177,18 @@ describe("readSummary", () => {
 		expect(readSummary(join(dir, "arr.json"))).toBeUndefined();
 	});
 
+	test("Autopilot is the Thread's, else the innermost project's, else the default", () => {
+		const path = join(dir, "summary.json");
+		writeFileSync(
+			path,
+			JSON.stringify({ ...fixture(), autopilot: true, autopilotProjects: { "/p": false, "/p/in": true } }),
+		);
+		const on = (cwd: string, env: NodeJS.ProcessEnv = {}) => readSummary(path, cwd, env)?.autopilot;
+		expect([on("/other"), on("/p/src"), on("/p/in/src"), on("/pa")]).toEqual([true, false, true, true]);
+		expect(on("/p/src", { DASH_AUTOPILOT: "on" })).toBe(true);
+		expect(on("/other", { DASH_AUTOPILOT: "off" })).toBe(false);
+	});
+
 	test("reads a snapshot file", () => {
 		const path = join(dir, "summary.json");
 		writeFileSync(path, JSON.stringify(fixture()));
@@ -229,4 +242,11 @@ describe("maybeRefresh", () => {
 		writeFileSync(join(dir, "file"), "");
 		expect(maybeRefresh(fixture(), NOW, { stateDir: join(dir, "file", "sub"), spawn: () => {} })).toBe(false);
 	});
+});
+
+test("the settings key ignores age and routes, and follows a person's choice", () => {
+	const key = settingsKey(fixture());
+	expect(settingsKey({ ...fixture(NOW - 9_000), roles: [] })).toBe(key);
+	expect(settingsKey({ ...fixture(), autopilot: false })).not.toBe(key);
+	expect(settingsKey({ ...fixture(), reviewPolicy: { mode: "always" } })).not.toBe(key);
 });

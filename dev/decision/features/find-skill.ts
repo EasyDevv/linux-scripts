@@ -665,7 +665,7 @@ export const findSkill: FeatureDef = {
 		);
 		const hit = [...got].filter((g) => want.has(g)).length;
 		const hitSkills = (r.skills ?? []).filter((s) => e.skills?.includes(s.name));
-		const delegate =
+		const delegate: Record<string, number> =
 			e.delegate !== undefined && hitSkills.length > 0
 				? { delegate: hitSkills.filter((s) => s.delegate === e.delegate?.[s.name]).length / hitSkills.length }
 				: {};

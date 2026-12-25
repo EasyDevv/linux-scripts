@@ -1,5 +1,7 @@
 // Shared lint for every project: generic JS/TS/Svelte rules plus the shadcn design-system rules.
 // components/ui is the design-system anchor: never linted or fixed here; the shadcn rules only read it for variants.
+// First, so its hooks are in place before the plugins bind node:fs (a no-op unless dlint sets DLINT_TRACE).
+import "./trace.cjs";
 import js from "@eslint/js";
 import { plugin as shadcn } from "@shadcn/lint";
 import { defineConfig } from "eslint/config";

@@ -34,6 +34,7 @@ export interface Flags {
 	squash: boolean;
 	rstSrc: boolean;
 	rmSrc: boolean;
+	keepBranch: boolean;
 }
 
 // ── Paths ──
@@ -64,8 +65,7 @@ export function normPath(input: string, root: string): string {
 	else if (p === "~") p = homedir();
 	const resolved = isAbsolute(p) ? resolve(p) : resolve(root, p);
 	const rel = relative(root, resolved);
-	if (rel.startsWith("..") || isAbsolute(rel))
-		throw new Error(`Path "${input}" is outside repository root`);
+	if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`Path "${input}" is outside repository root`);
 	return normalize(rel);
 }
 
@@ -112,9 +112,7 @@ export function ensureGitignore(root: string): void {
 	let content = existsSync(gi) ? readFileSync(gi, "utf-8") : "";
 
 	const lines = content.split("\n").map((l) => l.trim());
-	const hasAll = lines.some(
-		(l) => l === ".worktree" || l === ".worktree/*" || l === ".worktree/**",
-	);
+	const hasAll = lines.some((l) => l === ".worktree" || l === ".worktree/*" || l === ".worktree/**");
 	const hasCfg = lines.some((l) => l === "!.worktree/config.json");
 	const hasMark = lines.some((l) => l === ATREE_MARK);
 	if (hasAll && hasCfg) return;
@@ -170,11 +168,9 @@ export async function interactivePaths(root: string, cfg: Cfg): Promise<void> {
 export async function getMainRoot(): Promise<string> {
 	try {
 		const r = await $`git worktree list --porcelain`.quiet().nothrow();
-		if (r.exitCode !== 0 || !r.stdout.toString().trim())
-			throw new Error("not inside a git repository");
+		if (r.exitCode !== 0 || !r.stdout.toString().trim()) throw new Error("not inside a git repository");
 		const line = r.stdout.toString().trim().split("\n")[0];
-		if (!line.startsWith("worktree "))
-			throw new Error("unexpected git worktree output");
+		if (!line.startsWith("worktree ")) throw new Error("unexpected git worktree output");
 		return line.slice("worktree ".length);
 	} catch (e: any) {
 		throw new Error(e.message || "not inside a git repository");
@@ -183,19 +179,14 @@ export async function getMainRoot(): Promise<string> {
 
 export async function getBranchName(path: string): Promise<string | null> {
 	try {
-		const r = await $`git -C ${path} rev-parse --abbrev-ref HEAD`
-			.quiet()
-			.nothrow();
+		const r = await $`git -C ${path} rev-parse --abbrev-ref HEAD`.quiet().nothrow();
 		return r.exitCode === 0 ? r.stdout.toString().trim() : null;
 	} catch {
 		return null;
 	}
 }
 
-export async function getSlotBranch(
-	root: string,
-	slot: number,
-): Promise<string | null> {
+export async function getSlotBranch(root: string, slot: number): Promise<string | null> {
 	return getBranchName(slotPath(root, slot));
 }
 
@@ -222,40 +213,23 @@ export async function createWorktree(
 ): Promise<void> {
 	const sp = slotPath(root, slot);
 	const branch = opts.branch || `atree/${slot}`;
-	if (!opts.dryRun && existsSync(sp))
-		throw new Error(`Worktree ./.worktree/${slot}/ already exists`);
+	if (!opts.dryRun && existsSync(sp)) throw new Error(`Worktree ./.worktree/${slot}/ already exists`);
 	console.log(`Creating ./.worktree/${slot}/ (branch: ${branch})`);
 	if (opts.dryRun) {
-		console.log(
-			`  git worktree add ${opts.force ? "-B" : "-b"} ${branch} ${sp}`,
-		);
+		console.log(`  git worktree add ${opts.force ? "-B" : "-b"} ${branch} ${sp}`);
 		return;
 	}
 	const flag = opts.force ? "-B" : "-b";
-	const r = await $`git worktree add ${flag} ${branch} ${sp}`
-		.cwd(root)
-		.nothrow()
-		.quiet();
-	if (r.exitCode !== 0)
-		throw new Error(`git worktree add failed: ${r.stderr.toString().trim()}`);
+	const r = await $`git worktree add ${flag} ${branch} ${sp}`.cwd(root).nothrow().quiet();
+	if (r.exitCode !== 0) throw new Error(`git worktree add failed: ${r.stderr.toString().trim()}`);
 	console.log("  ✓ Created");
 }
 
-export async function commitConfigChanges(
-	root: string,
-	message: string,
-): Promise<boolean> {
-	const status =
-		await $`git status --porcelain .gitignore .worktree/config.json`
-			.cwd(root)
-			.quiet()
-			.nothrow();
+export async function commitConfigChanges(root: string, message: string): Promise<boolean> {
+	const status = await $`git status --porcelain .gitignore .worktree/config.json`.cwd(root).quiet().nothrow();
 	const changes = status.stdout.toString().trim();
 	if (!changes) return false;
-	const add = await $`git add .gitignore .worktree/config.json`
-		.cwd(root)
-		.quiet()
-		.nothrow();
+	const add = await $`git add .gitignore .worktree/config.json`.cwd(root).quiet().nothrow();
 	if (add.exitCode !== 0) return false;
 	const commit = await $`git commit -m ${message}`.cwd(root).quiet().nothrow();
 	return commit.exitCode === 0;
@@ -310,10 +284,7 @@ function writeSessions(root: string, s: Sessions): void {
 	writeFileSync(sessionsPath(root), JSON.stringify(s, null, 2) + "\n");
 }
 
-async function withSessionsLock<T>(
-	root: string,
-	fn: () => Promise<T> | T,
-): Promise<T> {
+async function withSessionsLock<T>(root: string, fn: () => Promise<T> | T): Promise<T> {
 	const lock = sessionsLockPath(root);
 	mkdirSync(wtDir(root), { recursive: true });
 	let fd: number | null = null;
@@ -368,9 +339,7 @@ export async function acquireLock(
 	const sp = slotPath(root, slot);
 	return withSessionsLock(root, async () => {
 		if (opts.mustNotExist && existsSync(sp)) {
-			throw new Error(
-				`Slot ${slot} already exists at ${sp} (worktree present, lock refused)`,
-			);
+			throw new Error(`Slot ${slot} already exists at ${sp} (worktree present, lock refused)`);
 		}
 		const s = readSessions(root);
 		const existing = s.locks[slotKey];
@@ -380,9 +349,7 @@ export async function acquireLock(
 					`Slot ${slot} is locked by pid ${existing.pid} (${existing.command} on ${existing.branch}, started ${existing.startedAt})`,
 				);
 			}
-			console.warn(
-				`  ⚠ Stale lock for slot ${slot} (pid ${existing.pid} no longer alive), stealing`,
-			);
+			console.warn(`  ⚠ Stale lock for slot ${slot} (pid ${existing.pid} no longer alive), stealing`);
 			delete s.locks[slotKey];
 		}
 		s.locks[slotKey] = {
@@ -406,9 +373,7 @@ export async function releaseLock(root: string, slot: number): Promise<void> {
 	});
 }
 
-export async function listLocks(
-	root: string,
-): Promise<Record<string, SlotLock>> {
+export async function listLocks(root: string): Promise<Record<string, SlotLock>> {
 	await cleanStaleLocks(root);
 	return readSessions(root).locks;
 }
@@ -418,53 +383,28 @@ export async function isWorktreeDirty(path: string): Promise<boolean> {
 	return r.stdout.toString().trim().length > 0;
 }
 
-export async function mergeBranch(
-	root: string,
-	branch: string,
-	squash: boolean,
-) {
+export async function mergeBranch(root: string, branch: string, squash: boolean) {
 	const r = squash
 		? await $`git merge --squash ${branch}`.cwd(root).nothrow()
-		: await $`git merge --no-ff ${branch} -m "Merge branch '${branch}' into main"`
-				.cwd(root)
-				.nothrow();
+		: await $`git merge --no-ff ${branch} -m "Merge branch '${branch}' into main"`.cwd(root).nothrow();
 	const output = (r.stdout.toString() + r.stderr.toString()).trim();
 	return { ok: r.exitCode === 0, output, conflict: r.exitCode !== 0 };
 }
 
-export async function removeWorktree(
-	root: string,
-	path: string,
-): Promise<boolean> {
-	return (
-		(await $`git worktree remove --force ${path}`.cwd(root).nothrow())
-			.exitCode === 0
-	);
+export async function removeWorktree(root: string, path: string): Promise<boolean> {
+	return (await $`git worktree remove --force ${path}`.cwd(root).nothrow()).exitCode === 0;
 }
 
-export async function deleteBranch(
-	root: string,
-	branch: string,
-): Promise<boolean> {
+export async function deleteBranch(root: string, branch: string): Promise<boolean> {
 	return (await $`git branch -D ${branch}`.cwd(root).nothrow()).exitCode === 0;
 }
 
-export async function isBranchMerged(
-	root: string,
-	branch: string,
-): Promise<boolean> {
-	const r = await $`git branch --merged main --list ${branch}`
-		.cwd(root)
-		.quiet()
-		.nothrow();
+export async function isBranchMerged(root: string, branch: string): Promise<boolean> {
+	const r = await $`git branch --merged main --list ${branch}`.cwd(root).quiet().nothrow();
 	return r.stdout.toString().trim().includes(branch);
 }
 
-export async function resetWorktree(
-	path: string,
-	target: string,
-): Promise<boolean> {
-	if ((await $`git -C ${path} reset --hard ${target}`.nothrow()).exitCode !== 0)
-		return false;
+export async function resetWorktree(path: string, target: string): Promise<boolean> {
+	if ((await $`git -C ${path} reset --hard ${target}`.nothrow()).exitCode !== 0) return false;
 	return (await $`git -C ${path} clean -fd`.nothrow()).exitCode === 0;
 }

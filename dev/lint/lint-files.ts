@@ -169,7 +169,7 @@ export function runJobs(plan: LintPlan): LintResult[] {
 
 /** The message every harness hands the model when lint findings remain (pi auto-lint, agy Stop hook). */
 export const REMAINING_FOLLOW_UP_HEADER =
-	"auto-lint remaining: dlint --write (bun fmt/eslint) left diagnostics. Fix the ones you introduced in the listed files; baselined legacy findings of the same rule in a file can be listed with them. Do not spawn subagents. Do not start unrelated work.";
+	"auto-lint remaining: dlint --write (bun fmt/bun lint) left diagnostics. Fix the ones you introduced in the listed files; baselined legacy findings of the same rule in a file can be listed with them. Do not spawn subagents. Do not start unrelated work.";
 
 export function remainingFollowUp(diagnostics: string): string {
 	return [REMAINING_FOLLOW_UP_HEADER, diagnostics].join("\n\n");

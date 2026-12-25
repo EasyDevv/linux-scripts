@@ -1,11 +1,11 @@
-// Result memo for dlint's read-only tool runs (check-mode ESLint, the list-mode format/lint checks). A stored result is
+// Result memo for dlint's read-only tool runs (check-mode bun lint, the list-mode format/lint checks). A stored result is
 // replayed byte for byte only while every input the run depended on is unchanged, so a replay cannot differ from a
 // fresh run of a deterministic tool. Inputs ("deps") are absolute paths tagged with how the run used them:
 //   r<path>   content (sha256; "-" when missing, "d" for a directory)
 //   s<path>   existence and type only
 //   l<path>   a directory's entry names
 //   b<path>   a binary, by inode/size/mtime/ctime (tool installs are replaced, never edited in place)
-// ESLint's deps come from `trace.cjs` (every path the Node process touched); the native tools' deps are their inputs
+// ESLint's deps come from `trace.cjs` (every path its JavaScript touched) plus what Bun reads natively; the native tools' deps are their inputs
 // plus the config files each one is documented to discover (dlint.ts). The key holds the argv, cwd, the tool-relevant
 // environment and dlint's own sources. One JSON store per repo under ~/.cache/dlint; DLINT_CACHE=0 turns it off.
 import { createHash } from "node:crypto";
