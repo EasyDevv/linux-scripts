@@ -51,6 +51,8 @@ Settle a design change against these before tuning numbers. Reopen one only on a
 - Daemon `decision serve` on `http://127.0.0.1:45130` (`DECISION_URL` overrides), run as the
   `decision.service` systemd user unit. Clients change nothing when the daemon is down, slow, or
   answers `status != "routed"`.
+- The unit runs `serve.sh`: the daemon compiled with `bun compile`, built again at start when a source file or prompt is
+  newer, so an edit still needs only `decision service restart`. `eval`, `audit` and `promote` run from the source.
 - Scratch daemon: `DECISION_CONFIG=<file> XDG_STATE_HOME=<tmp> bun main.ts serve`. Do not move `XDG_CONFIG_HOME`:
   it also holds the model catalog, and the free classifier is then skipped as `not in catalog`.
 - `CONTRACTS.md` is the shared contract: change it first, then both clients. `POST /v1/*`

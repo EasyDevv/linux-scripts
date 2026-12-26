@@ -188,6 +188,7 @@
       "target": "dev/decision/main.ts",
       "ownedPaths": [
         "dev/decision/main.ts",
+        "dev/decision/serve.sh",
         "dev/decision/server.ts",
         "dev/decision/engine.ts",
         "dev/decision/backends.ts",
@@ -263,8 +264,10 @@
       "name": "atree",
       "mode": "wrapper",
       "category": "git",
-      "target": "git/atree/main.ts",
+      "target": "git/atree/atree.sh",
       "ownedPaths": [
+        "git/atree/atree.sh",
+        "dev/bun-bin/bun-bin.sh",
         "git/atree/main.ts",
         "git/atree/git.ts",
         "git/atree/cmds.ts",

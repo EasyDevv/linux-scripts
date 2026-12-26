@@ -2,7 +2,7 @@
 /**
  * decision — typed routing decisions for pi and Claude Code.
  *
- *   decision serve                    run the daemon in the foreground (systemd ExecStart)
+ *   decision serve                    run the daemon in the foreground (systemd runs it compiled: serve.sh)
  *   decision status                   daemon health: backends, key origin, budget
  *   decision eval --feature <f> --version vN [--against vM] [--backend <provider/jev-sku>] [--cases path] [--limit n]
  *                                     score a prompt version on evals/<f>.jsonl; report in docs/eval/
@@ -12,7 +12,7 @@
  *   decision service install|uninstall|restart|status|logs
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { auditCommand } from "./audit.ts";
@@ -27,13 +27,8 @@ function baseUrl(): string {
 	return process.env.DECISION_URL || `http://127.0.0.1:${readConfig().port}`;
 }
 
-/** proto's version-independent link, so a bun upgrade does not strand the unit on a removed path. */
-function stableBun(): string {
-	const link = join(homedir(), ".proto", "bin", "bun");
-	return process.execPath.includes("/.proto/tools/") && existsSync(link) ? link : process.execPath;
-}
-
-export function unitText(bun = stableBun(), entry = join(import.meta.dir, "main.ts")): string {
+/** The unit runs `serve.sh`: the daemon as a compiled binary, rebuilt when the source changed. */
+export function unitText(entry = join(import.meta.dir, "serve.sh")): string {
 	return [
 		"[Unit]",
 		"Description=decision daemon (typed routing for pi and Claude Code)",
@@ -41,7 +36,7 @@ export function unitText(bun = stableBun(), entry = join(import.meta.dir, "main.
 		"",
 		"[Service]",
 		"Type=simple",
-		`ExecStart=${bun} ${entry} serve`,
+		`ExecStart=${entry}`,
 		"Restart=on-failure",
 		"RestartSec=2",
 		"",

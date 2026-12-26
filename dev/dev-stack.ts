@@ -12,7 +12,6 @@ interface Options {
 	apiDir?: string;
 	webCmd?: string;
 	apiCmd?: string;
-	secrets: "env" | "infisical";
 	tag?: string;
 }
 
@@ -26,7 +25,6 @@ function usage(): never {
   --api-dir <path>        API app directory (default: apps/api, apps/server)
   --web-cmd <cmd>         Web command. {webPort}/{apiPort} placeholders supported
   --api-cmd <cmd>         API command. {webPort}/{apiPort} placeholders supported
-  --secrets env|infisical Wrap child commands with infisical run (default: env)
   --tag <journal-tag>     Base journal tag (default: EXECUTOR_TAG or dev-stack/<cwd>)
 
 Aliases: --client-port, --server-port, --client-dir, --server-dir`);
@@ -46,7 +44,6 @@ function parseArgs(args: string[]): Options {
 	const options: Options = {
 		webPort: 5173,
 		apiPort: 3000,
-		secrets: "env",
 	};
 
 	for (let i = 0; i < args.length; i++) {
@@ -65,10 +62,6 @@ function parseArgs(args: string[]): Options {
 			options.webCmd = next();
 		} else if (arg === "--api-cmd") {
 			options.apiCmd = next();
-		} else if (arg === "--secrets") {
-			const value = next();
-			if (value !== "env" && value !== "infisical") usage();
-			options.secrets = value;
 		} else if (arg === "--tag") {
 			options.tag = next();
 		} else if (arg === "-h" || arg === "--help") {
@@ -92,21 +85,16 @@ function firstExisting(candidates: string[], label: string): string {
 		if (existsSync(full)) return full;
 	}
 
-	console.error(
-		`[dev-stack] ${label} directory not found: ${candidates.join(", ")}`,
-	);
+	console.error(`[dev-stack] ${label} directory not found: ${candidates.join(", ")}`);
 	process.exit(1);
 }
 
 function expandCommand(template: string, options: Options): string {
-	return template
-		.replaceAll("{webPort}", String(options.webPort))
-		.replaceAll("{apiPort}", String(options.apiPort));
+	return template.replaceAll("{webPort}", String(options.webPort)).replaceAll("{apiPort}", String(options.apiPort));
 }
 
-function commandArgs(command: string, secrets: Options["secrets"]): string[] {
-	const shell = ["/bin/sh", "-lc", command];
-	return secrets === "infisical" ? ["infisical", "run", "--", ...shell] : shell;
+function commandArgs(command: string): string[] {
+	return ["/bin/sh", "-lc", command];
 }
 
 function portInUse(port: number): boolean {
@@ -133,11 +121,7 @@ let stopping = false;
 const EXPECTED_STOP_LINE =
 	/^error: script ".*" (?:was terminated by signal SIG(?:TERM|INT)|exited with code (?:130|143))\b/;
 
-async function pipeLines(
-	stream: ReadableStream<Uint8Array> | null,
-	name: ChildName,
-	tag: string,
-): Promise<void> {
+async function pipeLines(stream: ReadableStream<Uint8Array> | null, name: ChildName, tag: string): Promise<void> {
 	if (!stream) return;
 
 	const reader = stream.getReader();
@@ -177,23 +161,15 @@ function startChild(
 	tag: string,
 	env: Record<string, string>,
 ): Bun.Subprocess {
-	const proc = Bun.spawn(
-		commandArgs(command, env.DEV_STACK_SECRETS as Options["secrets"]),
-		{
-			cwd,
-			env,
-			stdin: "ignore",
-			stdout: "pipe",
-			stderr: "pipe",
-		},
-	);
-	console.log(
-		`[sys] ${name} started pid=${proc.pid} cwd=${cwd} cmd=${command}`,
-	);
-	void journalLine(
-		tag,
-		`[sys] started pid=${proc.pid} cwd=${cwd} cmd=${command}`,
-	);
+	const proc = Bun.spawn(commandArgs(command), {
+		cwd,
+		env,
+		stdin: "ignore",
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	console.log(`[sys] ${name} started pid=${proc.pid} cwd=${cwd} cmd=${command}`);
+	void journalLine(tag, `[sys] started pid=${proc.pid} cwd=${cwd} cmd=${command}`);
 	void pipeLines(proc.stdout, name, tag);
 	void pipeLines(proc.stderr, name, tag);
 	return proc;
@@ -201,20 +177,14 @@ function startChild(
 
 async function main(): Promise<void> {
 	const options = parseArgs(process.argv.slice(2));
-	const webDir = resolveDir(
-		options.webDir ?? firstExisting(["apps/web", "apps/client"], "web"),
-	);
-	const apiDir = resolveDir(
-		options.apiDir ?? firstExisting(["apps/api", "apps/server"], "api"),
-	);
+	const webDir = resolveDir(options.webDir ?? firstExisting(["apps/web", "apps/client"], "web"));
+	const apiDir = resolveDir(options.apiDir ?? firstExisting(["apps/api", "apps/server"], "api"));
 	const webCmd = expandCommand(
-		options.webCmd ??
-			"bun run dev -- --host 127.0.0.1 --port {webPort} --strictPort",
+		options.webCmd ?? "bun run dev -- --host 127.0.0.1 --port {webPort} --strictPort",
 		options,
 	);
 	const apiCmd = expandCommand(options.apiCmd ?? "cargo run", options);
-	const tag =
-		options.tag ?? process.env.EXECUTOR_TAG ?? `dev-stack/${basename(ROOT)}`;
+	const tag = options.tag ?? process.env.EXECUTOR_TAG ?? `dev-stack/${basename(ROOT)}`;
 	const appUrl = process.env.EXECUTOR_NAME
 		? `http://${process.env.EXECUTOR_NAME}.localhost`
 		: `http://localhost:${options.webPort}`;
@@ -228,9 +198,7 @@ async function main(): Promise<void> {
 		process.exit(1);
 	}
 
-	const baseEnv = Object.fromEntries(
-		Object.entries(process.env).map(([key, value]) => [key, value ?? ""]),
-	);
+	const baseEnv = Object.fromEntries(Object.entries(process.env).map(([key, value]) => [key, value ?? ""]));
 	const env: Record<string, string> = {
 		...baseEnv,
 		WEB_PORT: String(options.webPort),
@@ -240,12 +208,9 @@ async function main(): Promise<void> {
 		PORT: String(options.apiPort),
 		PUBLIC_API_URL: `http://localhost:${options.apiPort}`,
 		CORS_ORIGIN: appUrl,
-		DEV_STACK_SECRETS: options.secrets,
 	};
 
-	console.log(
-		`[sys] root=${ROOT} web=${options.webPort} api=${options.apiPort} tag=${tag}`,
-	);
+	console.log(`[sys] root=${ROOT} web=${options.webPort} api=${options.apiPort} tag=${tag}`);
 	console.log(`[web] ready-pending ${appUrl}`);
 	console.log(`[api] ready-pending http://localhost:${options.apiPort}`);
 
@@ -263,10 +228,7 @@ async function main(): Promise<void> {
 					child.kill("SIGTERM");
 				} catch {}
 			}
-			await Promise.race([
-				Promise.all(children.map((child) => child.exited)),
-				Bun.sleep(5_000),
-			]);
+			await Promise.race([Promise.all(children.map((child) => child.exited)), Bun.sleep(5_000)]);
 			for (const child of children) {
 				try {
 					child.kill("SIGKILL");
