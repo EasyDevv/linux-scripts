@@ -1,0 +1,7 @@
+[Unit]
+Description=host-standard check, hourly and after boot
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+[Install]
+WantedBy=timers.target

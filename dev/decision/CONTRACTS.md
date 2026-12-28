@@ -134,6 +134,9 @@ and eval cases) were retired on 261220 (user-confirmed, dashboard plan
   `AskUserQuestion` answers (PostToolUse), auto-continuation feedback that is not `isMeta`; pi:
   `input`/`before_agent_start`, `ask_user_question` answers (tool_result), `steer`/`followUp` while
   streaming (`queued.ts`, delivered via `sendMessage`).
+- Every rule body a client delivers in the transcript (turn message, touch, `find_skill` tool, `paths:`
+  appendix; pi and agy, `harness/core`) sits in `<rule … path="…">`, the file it was read from. Without it
+  a model cannot tell a rule inside a tool result from injected text, and drops it.
 - Rows for what was injected (client-side, no daemon field; both harnesses). Injected context is
   invisible in a transcript, so each client draws what a native Skill call draws, per rule or skill,
   under the row that carried it, in the same words: `● Skill(<name>)` over

@@ -10,6 +10,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,11 +41,7 @@ class Rule:
             action=str(value["action"]),
             protocol=str(value["protocol"]),
             source=value.get("source"),
-            destination_port=(
-                int(value["destination_port"])
-                if value.get("destination_port") is not None
-                else None
-            ),
+            destination_port=(int(value["destination_port"]) if value.get("destination_port") is not None else None),
             tcp_option=value.get("tcp_option"),
         )
 
@@ -222,21 +219,34 @@ class Ovh:
             raise AppError(f"invalid JSON from ovhcloud: {text[:200]}") from error
 
     def firewall(self) -> dict[str, Any] | None:
-        value = self.command(
-            ["ip", "firewall", "get", self.settings.ip_block, self.settings.public_ipv4],
-            check=False,
-        )
-        return value if isinstance(value, dict) and not value.get("error") else None
+        """None only when OVH says there is no firewall yet; a refused key is an error."""
+        try:
+            value = self.command(["ip", "firewall", "get", self.settings.ip_block, self.settings.public_ipv4])
+        except AppError as error:
+            if "status code 404" in str(error):
+                return None
+            raise
+        if not isinstance(value, dict) or value.get("error"):
+            raise AppError(f"unexpected firewall response: {value}")
+        return value
 
     def list_rules(self) -> dict[int, dict[str, Any]]:
-        value = self.command(
-            ["ip", "firewall", "rule", "list", self.settings.ip_block, self.settings.public_ipv4]
-        )
+        value = self.command(["ip", "firewall", "rule", "list", self.settings.ip_block, self.settings.public_ipv4])
         if value is None:
             return {}
         if not isinstance(value, list):
             raise AppError("unexpected firewall rule list response")
         return {int(item["sequence"]): item for item in value}
+
+    def settled_rules(self) -> dict[int, dict[str, Any]]:
+        """The rules once OVH has finished every change that is still in progress."""
+        rules = self.list_rules()
+        pending = {seq: rule["state"] for seq, rule in rules.items() if rule.get("state", "ok") != "ok"}
+        if not self.apply or not pending:
+            return rules
+        for sequence, state in pending.items():
+            self.settle(sequence, present=state != "removalPending")
+        return self.list_rules()
 
     def delete_rule(self, sequence: int) -> None:
         self.command(
@@ -250,6 +260,19 @@ class Ovh:
                 str(sequence),
             ]
         )
+        self.settle(sequence, present=False)
+
+    def settle(self, sequence: int, *, present: bool, seconds: float = 180) -> None:
+        """OVH applies a rule change in the background and refuses a sequence that is still being removed."""
+        if not self.apply:
+            return
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            rule = self.list_rules().get(sequence)
+            if (rule is not None and rule.get("state") == "ok") if present else rule is None:
+                return
+            time.sleep(3)
+        raise AppError(f"rule {sequence} did not settle at OVH within {seconds:.0f}s")
 
     def create_rule(self, rule: Rule) -> None:
         self.command(
@@ -263,14 +286,15 @@ class Ovh:
                 *rule.create_args(),
             ]
         )
+        self.settle(rule.sequence, present=True)
 
-    def reconcile(self) -> None:
+    def reconcile(self, source: str | None = None) -> None:
+        """`source` replaces the profile's home address, which may be out of date."""
+        rules = self.settings.desired_rules(source) if source else self.settings.rules
         if self.firewall() is None:
-            self.command(
-                ["ip", "firewall", "add", self.settings.ip_block, self.settings.public_ipv4]
-            )
-        actual = self.list_rules() if self.apply or self.firewall() is not None else {}
-        for desired in self.settings.rules:
+            self.command(["ip", "firewall", "add", self.settings.ip_block, self.settings.public_ipv4])
+        actual = self.settled_rules() if self.apply or self.firewall() is not None else {}
+        for desired in rules:
             current = actual.get(desired.sequence)
             if current is not None and desired.matches(current):
                 print(f"PASS rule {desired.sequence}")
@@ -278,14 +302,14 @@ class Ovh:
             if current is not None:
                 self.delete_rule(desired.sequence)
             self.create_rule(desired)
-        self.command(
-            ["ip", "firewall", "enable", self.settings.ip_block, self.settings.public_ipv4]
-        )
+        for extra in sorted(set(actual) - {rule.sequence for rule in rules}):
+            self.delete_rule(extra)
+        self.command(["ip", "firewall", "enable", self.settings.ip_block, self.settings.public_ipv4])
         if self.apply:
-            self.verify(self.settings.rules)
+            self.verify(rules)
 
     def replace_ssh_source(self, source: str | None) -> None:
-        actual = self.list_rules()
+        actual = self.settled_rules()
         current = actual.get(self.settings.ssh_sequence)
         if current is not None:
             self.delete_rule(self.settings.ssh_sequence)
@@ -293,9 +317,7 @@ class Ovh:
             print("PASS public SSH closed at OVH edge" if self.apply else "PLAN close public SSH")
             return
         desired = next(
-            rule
-            for rule in self.settings.desired_rules(source)
-            if rule.sequence == self.settings.ssh_sequence
+            rule for rule in self.settings.desired_rules(source) if rule.sequence == self.settings.ssh_sequence
         )
         try:
             self.create_rule(desired)
@@ -306,6 +328,8 @@ class Ovh:
         except Exception:
             if self.apply and current is not None:
                 print("ROLLBACK restoring previous SSH source", file=sys.stderr)
+                if self.settled_rules().get(self.settings.ssh_sequence) is not None:
+                    self.delete_rule(self.settings.ssh_sequence)
                 self.create_rule(Rule.from_spec(rule_to_spec(current)))
             raise
         print(f"PASS SSH source {desired.source}" if self.apply else f"PLAN SSH source {desired.source}")
@@ -327,12 +351,13 @@ class Ovh:
 
 
 def rule_to_spec(rule: dict[str, Any]) -> dict[str, Any]:
+    port = rule.get("destinationPort")
     return {
         "sequence": rule["sequence"],
         "action": rule["action"],
         "protocol": rule["protocol"],
-        "source": rule.get("source"),
-        "destination_port": rule.get("destinationPort"),
+        "source": None if rule.get("source") == "any" else rule.get("source"),
+        "destination_port": port.removeprefix("eq ") if isinstance(port, str) else port,
         "tcp_option": rule.get("tcpOption"),
     }
 
@@ -355,14 +380,12 @@ def tcp_probe(ip: str, port: int = 22) -> None:
 
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(
-        description="Manage the one OVH Edge Firewall /32 allowed to reach public SSH."
-    )
+    result = argparse.ArgumentParser(description="Manage the one OVH Edge Firewall /32 allowed to reach public SSH.")
     result.add_argument("--spec", type=Path, default=DEFAULT_SPEC)
     result.add_argument("--apply", action="store_true", help="perform mutations; otherwise print a plan")
     sub = result.add_subparsers(dest="command", required=True)
     sub.add_parser("status")
-    sub.add_parser("reconcile")
+    sub.add_parser("reconcile").add_argument("--source", help="SSH source /32 to use instead of home_ipv4")
     sub.add_parser("current")
     sub.add_parser("home")
     set_parser = sub.add_parser("set")
@@ -379,9 +402,13 @@ def main(argv: list[str] | None = None) -> int:
         ovh = Ovh(settings, apply=args.apply)
         if args.command == "status":
             firewall = ovh.firewall()
-            print(json.dumps({"firewall": firewall, "rules": list(ovh.list_rules().values()) if firewall else []}, indent=2))
+            print(
+                json.dumps(
+                    {"firewall": firewall, "rules": list(ovh.list_rules().values()) if firewall else []}, indent=2
+                )
+            )
         elif args.command == "reconcile":
-            ovh.reconcile()
+            ovh.reconcile(args.source)
         elif args.command == "current":
             ovh.replace_ssh_source(current_ipv4())
         elif args.command == "home":

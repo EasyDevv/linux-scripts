@@ -1,0 +1,88 @@
+#!/usr/bin/python3
+"""Send logins, sudo and failed units to Discord. `--follow` tails the journal; `host-notify TEXT` sends one line."""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+UNIT_FAILED = "d9b373ed55a64feb8242e02dbe79a49c"
+MATCH = ["_COMM=sshd-session", "+", "_COMM=sshd", "+", "_COMM=login", "+", "_COMM=sudo", "+", f"MESSAGE_ID={UNIT_FAILED}"]
+CURSOR = "/var/lib/host-notify/cursor"
+
+
+def webhook() -> str:
+    folder = os.environ.get("CREDENTIALS_DIRECTORY")
+    with open(f"{folder}/webhook" if folder else "/etc/host-standard/webhook", encoding="utf-8") as file:
+        return file.read().strip()
+
+
+def send(text: str) -> bool:
+    """True when delivered, or when Discord refuses this very message and a retry cannot help."""
+    body = {"content": f"**{socket.gethostname()}** {text}"[:1900], "allowed_mentions": {"parse": []}}
+    request = urllib.request.Request(
+        webhook(), json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "host-standard/1"}
+    )
+    for wait in (2, 10, 60, 0):
+        try:
+            urllib.request.urlopen(request, timeout=15).close()
+            return True
+        except OSError as error:
+            if getattr(error, "code", None) == 400:
+                print("Discord refused the message", file=sys.stderr)
+                return True
+            # Never print the error itself: it can carry the webhook URL.
+            print(f"send failed: {type(error).__name__}", file=sys.stderr)
+            time.sleep(wait)
+    return False
+
+
+def classify(entry: dict) -> str | None:
+    message = entry.get("MESSAGE")
+    if not isinstance(message, str):
+        return None
+    if entry.get("MESSAGE_ID") == UNIT_FAILED:
+        return f"⚠️ unit failed: {entry.get('UNIT', '?')}"
+    comm = entry.get("_COMM", "")
+    if comm.startswith("sshd"):
+        found = re.match(r"Accepted \S+ for (\S+) from (\S+)", message)
+        return f"🔑 SSH login: {found[1]} from {found[2]}" if found and found[1] not in ("probe", "agent") else None
+    if comm == "login":
+        if re.search(r"session opened for user|FAILED LOGIN", message):
+            return f"🖥️ console: {message}"
+        return None
+    # The gate reports its own changes; without this, every status question would be a message.
+    if comm == "sudo" and re.search(r"^\s*(agent|approver) : .*COMMAND=/usr/local/sbin/host-gate (agent|approve)$", message):
+        return None
+    if comm == "sudo" and ("COMMAND=" in message or "authentication failure" in message):
+        return f"🛡️ sudo: {message.strip()[:300]}"
+    return None
+
+
+def follow() -> None:
+    after = []
+    if os.path.exists(CURSOR):
+        with open(CURSOR, encoding="utf-8") as file:
+            cursor = file.read().strip()
+        after = [f"--after-cursor={cursor}"] if cursor else []
+    args = ["journalctl", "-f", "-o", "json", *(after or ["-n0"]), *MATCH]
+    with subprocess.Popen(args, stdout=subprocess.PIPE, text=True) as process:
+        for line in process.stdout:
+            entry = json.loads(line)
+            text = classify(entry)
+            # The cursor moves only past delivered lines, so an outage delays an alert but never drops it.
+            while text and not send(text):
+                time.sleep(60)
+            with open(CURSOR + ".new", "w", encoding="utf-8") as file:
+                file.write(entry["__CURSOR"])
+            os.replace(CURSOR + ".new", CURSOR)
+    sys.exit("journalctl ended")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--follow"]:
+        follow()
+    sys.exit(0 if send(" ".join(sys.argv[1:])) else 1)

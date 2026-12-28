@@ -1,0 +1,7 @@
+[Unit]
+Description=host-standard check
+[Service]
+Type=oneshot
+# 1 = a check failed. That is reported by the check itself; a failed unit here would fail the next check too.
+SuccessExitStatus=1
+ExecStart=/usr/local/sbin/host-verify --notify

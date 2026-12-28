@@ -1,0 +1,140 @@
+#!/usr/bin/python3
+"""Read-only proof that this host still follows host-standard. Exit 1 on any failure."""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+STATUS = "/var/lib/host-standard/status.json"
+results: list[dict] = []
+
+
+def run(*args: str) -> str:
+    done = subprocess.run(args, capture_output=True, text=True, timeout=60, check=False)
+    return done.stdout
+
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    results.append({"id": name, "ok": bool(ok), "detail": "" if ok else detail[:200]})
+
+
+def active(unit: str) -> bool:
+    return run("systemctl", "is-active", unit).strip() == "active"
+
+
+def listeners() -> list[str]:
+    """Sockets reachable from outside: not loopback, not an app bridge's DNS, not Tailscale or DHCP."""
+    found = []
+    lines = run("ss", "-Htulnpe").splitlines()
+    if not lines:
+        return ["ss gave no output"]
+    for line in lines:
+        parts = line.split()
+        address, _, port = parts[4].rpartition(":")
+        address = address.strip("[]")
+        local = address.startswith("127.") or address in ("::1",) or address.endswith("%lo")
+        bridge = address.startswith("10.90.") and port == "53"
+        dhcp = parts[0] == "udp" and port in ("68", "546")
+        # The tunnel dials out over QUIC from unconnected UDP sockets; the firewall drops anything new sent to them.
+        tunnel = parts[0] == "udp" and "cgroup:/system.slice/host-tunnel.service" in parts
+        # By service, not by process name: any program can call itself tailscaled.
+        tailscale = "cgroup:/system.slice/tailscaled.service" in parts
+        if local or bridge or dhcp or tunnel or tailscale or (parts[0], port) == ("tcp", "22"):
+            continue
+        found.append(f"{parts[0]}/{address}:{port}")
+    return found
+
+
+def main() -> int:
+    env = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', open("/etc/host-standard/env", encoding="utf-8").read(), re.M))
+    sshd = run("sshd", "-T", "-C", f"user={env['ADMIN_USER']},host=x,addr=100.64.0.1").lower()
+    for key, value in {
+        "permitrootlogin": "no", "passwordauthentication": "no", "kbdinteractiveauthentication": "no",
+        "authenticationmethods": "publickey", "authorizedkeysfile": "/etc/ssh/authorized_keys.d/%u", "disableforwarding": "yes",
+    }.items():
+        check(f"ssh {key}", f"\n{key} {value}\n" in f"\n{sshd}", f"want {value}")
+    rights = run("sudo", "-l", "-U", env["ADMIN_USER"])
+    check("sudo asks", "(ALL : ALL) ALL" in rights and "NOPASSWD" not in rights, "NOPASSWD is back, or sudo is broken")
+    if os.path.exists("/etc/ssh/authorized_keys.d/agent"):
+        for user, side in {"agent": "agent", "approver": "approve"}.items():
+            allowed = re.findall(r"^\s+\((.*)$", run("sudo", "-l", "-U", user), re.M)
+            forced = run("sshd", "-T", "-C", f"user={user},host=x,addr=100.64.0.1")
+            check(f"gate {user}", allowed == [f"root) NOPASSWD: /usr/local/sbin/host-gate {side}"]
+                  and f"\nforcecommand /usr/bin/sudo -n /usr/local/sbin/host-gate {side}\n" in forced, "this key can do more than the gate")
+    shadow = {line.split(":")[0]: line.split(":")[1] for line in open("/etc/shadow", encoding="utf-8")}
+    check("console passphrase", shadow[env["ADMIN_USER"]].startswith("$"), "locked: the web console cannot log in")
+    check("only one password", [u for u, h in shadow.items() if h.startswith("$")] == [env["ADMIN_USER"]], "another account has one")
+
+    table = run("nft", "list", "table", "inet", "host_standard")
+    want = open("/etc/host-standard/firewall.nft", encoding="utf-8").read()
+    # The same file loaded into an empty network namespace must print exactly the live table.
+    fresh = run("unshare", "-n", "sh", "-c", "nft -f /etc/host-standard/firewall.nft && nft list table inet host_standard")
+    check("firewall loaded", table and table == fresh, "the live rules differ from the installed file")
+    check("firewall locked", not re.search(r'ip saddr \S+ tcp dport 22', table + want), "install-time public SSH is still open")
+    check("firewall at boot", run("systemctl", "is-enabled", "host-firewall").strip() == "enabled")
+    extra = listeners()
+    check("no other listener", not extra, ", ".join(extra))
+
+    check("tailscale", active("tailscaled") and '"BackendState": "Running"' in run("tailscale", "status", "--json"), "not connected")
+    if os.path.exists("/etc/host-standard/tunnel.token"):
+        ready = '"readyConnections":' in (state := run("curl", "-s", "-m5", "http://127.0.0.1:20241/ready")) and '"readyConnections":0' not in state
+        check("tunnel", active("host-tunnel") and ready, "not connected to Cloudflare")
+    check("alerts", active("host-notify"), "no webhook, or the notifier stopped")
+
+    check("apparmor", os.path.exists("/sys/kernel/security/apparmor/profiles") and "enforce" in open("/sys/kernel/security/apparmor/profiles", encoding="utf-8").read())
+    weak = [k for k, v in re.findall(r"^([\w.]+) = (\S+)$", open("/etc/sysctl.d/99-host-standard.conf", encoding="utf-8").read(), re.M)
+            if run("sysctl", "-n", k).strip() != v]
+    check("kernel settings", not weak, ", ".join(weak))
+
+    for app in env["APPS"].split():
+        check(f"network {app}", subprocess.run(["podman", "network", "exists", f"app-{app}"], check=False).returncode == 0, "missing")
+    loose = []
+    boxes = run("podman", "ps", "--format", "json")
+    if not boxes.strip():
+        loose.append("podman does not answer")
+    for box in json.loads(boxes or "[]"):
+        data = json.loads(run("podman", "inspect", box["Id"]))[0]
+        host = data["HostConfig"]
+        outside = [n for n in data["NetworkSettings"].get("Networks") or ["none"] if not n.startswith("app-")]
+        maps = host.get("IDMappings") or {}
+        root_is_root = any(m.startswith("0:0:") for m in maps.get("UidMap") or ["0:0:"])
+        if host["Privileged"] or not host["ReadonlyRootfs"] or data.get("EffectiveCaps") or root_is_root or host.get("PortBindings") or outside:
+            loose.append(data["Name"])
+    check("containers confined", not loose, ", ".join(loose))
+
+    stamp = "/var/lib/apt/periodic/unattended-upgrades-stamp"
+    since = time.time() - max(os.path.getmtime(p) for p in (stamp, "/var/lib/host-standard/installed") if os.path.exists(p))
+    check("updates run", since < 3 * 86400, "no unattended upgrade for 3 days")
+    old = os.path.exists("/run/reboot-required") and time.time() - os.path.getmtime("/run/reboot-required") > 2 * 86400
+    check("no overdue reboot", not old, "a reboot has waited 2 days")
+    disk = os.statvfs("/")
+    check("disk below 85%", disk.f_bavail / disk.f_blocks > 0.15)
+    failed = run("systemctl", "--failed", "--no-legend", "--plain").split("\n")[0]
+    check("no failed unit", not failed, failed)
+
+    bad = [r for r in results if not r["ok"]]
+    names = [r["id"] for r in bad]
+    told: list[str] = []
+    try:
+        told = json.load(open(STATUS, encoding="utf-8"))["told"]
+    except (OSError, ValueError, KeyError):
+        pass
+    if "--notify" in sys.argv and names != told and os.path.exists("/etc/host-standard/webhook"):
+        text = "🚨 check failed: " + "; ".join(f"{r['id']} ({r['detail']})" for r in bad) if bad else "✅ all checks pass again"
+        # `told` changes only when the message got out, so the next hour tries again.
+        if subprocess.run(["/usr/local/sbin/host-notify", text], check=False).returncode == 0:
+            told = names
+    os.makedirs(os.path.dirname(STATUS), exist_ok=True)
+    with open(STATUS + ".new", "w", encoding="utf-8") as file:
+        json.dump({"at": int(time.time()), "ok": not bad, "checks": results, "told": told}, file)
+    os.chmod(STATUS + ".new", 0o644)
+    os.replace(STATUS + ".new", STATUS)
+    for r in results:
+        print("ok  " if r["ok"] else "FAIL", r["id"], r["detail"])
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

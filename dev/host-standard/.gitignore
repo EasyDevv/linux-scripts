@@ -1,0 +1,4 @@
+.state/
+# Real hosts stay local; commit only the redacted template.
+profiles/*.json
+!profiles/*.example.json

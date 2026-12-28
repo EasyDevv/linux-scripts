@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""One small security stack for every Debian 13 VM. Design: ~/dev/dashboard/docs/plan/261228-host-standard.md
+
+  host-standard PROFILE passphrase          make the console + sudo passphrase (shown once, on a terminal)
+  host-standard PROFILE reinstall --yes     wipe the VM through the provider (OVH), new Debian 13
+  host-standard PROFILE apply               install or repair; keeps the install-time SSH permit until `lock`
+  host-standard PROFILE join                join the tailnet (the owner opens the printed link)
+  host-standard PROFILE console [--test]    log in on the web console by typing (it cannot paste); --test logs out
+  host-standard PROFILE console --keys      put the profile's admin keys back through the web console
+  host-standard PROFILE run 'COMMAND'       run one command as root, no prompt
+  host-standard PROFILE gate WORDS…         what agents may do without asking: status, logs, deploy, propose … (`gate help`)
+  host-standard PROFILE maintain            ask the owner's phone to open 30 minutes of root for this PC (for `apply`)
+  host-standard PROFILE prove               record the three proofs: tailnet SSH, sudo, console login
+  host-standard PROFILE lock                close public SSH; refuses without the three proofs
+  host-standard PROFILE reboot              reboot and wait for the new boot
+  host-standard PROFILE finish              remove the temporary install key (last step)
+  host-standard PROFILE verify | smoke      check the host | check app isolation with throwaway containers
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import ipaddress
+import json
+import os
+import re
+import secrets
+import shlex
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CONFIG = Path.home() / ".config/host-standard"
+EDGE_TOOL = HERE.parent / "init-server/ovh-ssh-source.py"
+# Only the user's own ssh config: inside a sandbox (an agent's shell) the system files look foreign-owned and ssh refuses them.
+OPTS = ["-F", str(Path.home() / ".ssh/config"), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3"]
+
+
+def die(text: str) -> None:
+    sys.exit(f"host-standard: {text}")
+
+
+class Host:
+    def __init__(self, name: str) -> None:
+        path = Path(name) if name.endswith(".json") else HERE / f"profiles/{name}.json"
+        if not path.is_file():
+            die(f"no profile {path}")
+        self.name = path.stem
+        self.spec = json.loads(path.read_text(encoding="utf-8"))
+        self.state_path = HERE / f".state/{self.name}.json"
+        self.known_hosts = CONFIG / f"{path.stem}.known_hosts"
+        self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {}
+
+    # -- secrets: files of mode 0600 under ~/.config/host-standard, sent only through ssh stdin --
+    def secret(self, kind: str) -> Path:
+        return CONFIG / f"{self.name}.{kind}"
+
+    def passphrase(self) -> str:
+        path = self.secret("passphrase")
+        if not path.exists():
+            die(f"no passphrase yet; run: host-standard {self.name} passphrase")
+        return path.read_text().strip()
+
+    def save(self, **values: object) -> None:
+        self.state.update(values)
+        self.state_path.parent.mkdir(exist_ok=True)
+        self.state_path.write_text(json.dumps(self.state, indent=1))
+
+    def agent_key(self, part: str = "") -> Path:
+        path = Path(self.spec["agent_key"]).expanduser()
+        return path.with_name(path.name + ".pub") if part else path
+
+    # -- ssh --
+    def target(self, tailnet: bool) -> list[str]:
+        spec = self.spec
+        extra = spec.get("ssh_options", [])
+        if tailnet:
+            address = spec.get("tailnet_ip") or self.state.get("tailnet_ip")
+            if not address:
+                die("not joined to the tailnet yet")
+            extra = [*extra, "-o", f"HostName={address}", "-o", f"HostKeyAlias={spec['ssh']}"]
+        else:
+            extra = [*extra, "-o", f"HostName={spec['public_ip']}", "-o", f"HostKeyAlias={spec['ssh']}"]
+        # Its own trust file: a reinstall replaces one file, and the owner's known_hosts stays untouched.
+        trust = ["-o", f"UserKnownHostsFile={self.known_hosts}", "-o", "StrictHostKeyChecking=accept-new"]
+        key = self.secret("install")
+        # While it exists, the install key is the only one offered: the owner's key may need a passphrase prompt.
+        login = ["-i", str(key), "-o", "IdentitiesOnly=yes"] if key.exists() else []
+        return ["ssh", *OPTS, *trust, *login, *extra, spec["ssh"]]
+
+    def ssh(self, command: str, data: bytes = b"", *, tailnet: bool | None = None, check: bool = True) -> str:
+        via = self.state.get("locked", False) if tailnet is None else tailnet
+        done = subprocess.run([*self.target(via), command], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        if check and done.returncode:
+            sys.stdout.write(done.stdout.decode(errors="replace"))
+            die(f"remote command failed ({done.returncode}): {done.stderr.decode(errors='replace').strip()[-1500:]}")
+        return done.stdout.decode(errors="replace") if done.returncode == 0 or check else ""
+
+    def root(self, script: str, data: bytes = b"", *, tailnet: bool | None = None, check: bool = True) -> str:
+        """sudo reads the passphrase byte by byte up to the newline; the rest of stdin is `data`."""
+        free = self.ssh("sudo -n true 2>/dev/null && echo yes || echo no", tailnet=tailnet).strip() == "yes"
+        head = b"" if free else self.passphrase().encode() + b"\n"
+        flags = "-n" if free else "-S -p ''"
+        return self.ssh(f"sudo {flags} bash -c {shlex.quote(script)}", head + data, tailnet=tailnet, check=check)
+
+    # -- commands --
+    def make_passphrase(self) -> None:
+        path = self.secret("passphrase")
+        if path.exists():
+            die(f"{path} exists; delete it first to rotate")
+        CONFIG.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Lowercase letters only: the web console mangles symbols and paste. 6 groups of 5 = 141 bits.
+        text = " ".join("".join(secrets.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(5)) for _ in range(6)).replace(" ", "-")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.write(fd, text.encode() + b"\n")
+        os.close(fd)
+        print(f"saved {path}")
+        print(text if sys.stdout.isatty() else "open that file and copy it into a password manager on another device")
+
+    def bundle(self, bootstrap: str) -> bytes:
+        spec = self.spec
+        conf = "".join(
+            f"{key}={shlex.quote(value)}\n"
+            for key, value in {
+                "ADMIN_USER": spec["admin_user"], "APPS": " ".join(spec["apps"]), "TIMEZONE": spec["timezone"],
+                "REBOOT_TIME": spec["reboot_time"], "BOOTSTRAP_SRC": bootstrap,
+            }.items()
+        )
+        # A salt derived from the passphrase keeps the hash stable, so apply can tell a new passphrase from the old one.
+        # No passphrase on this PC (it is on paper, once a phone approves): the VM keeps the one it has.
+        phrase = self.passphrase() if self.secret("passphrase").exists() else ""
+        salt = hashlib.sha256(f"host-standard {self.name} {phrase}".encode()).hexdigest()[:16]
+        hashed = subprocess.run(["openssl", "passwd", "-6", "-salt", salt, "-stdin"], input=phrase, capture_output=True, text=True, check=True).stdout if phrase else ""
+        keys = "".join(Path(k).expanduser().read_text().strip() + "\n" for k in spec["admin_keys"])
+        if self.secret("install").exists():
+            keys += Path(f"{self.secret('install')}.pub").read_text()
+        files = {"host.conf": conf, "keys/admin": keys, "secrets/passphrase.hash": hashed.strip()}
+        if spec.get("probe_key"):
+            files["keys/probe"] = "restrict " + Path(spec["probe_key"]).expanduser().read_text()
+        if spec.get("agent_key") and spec.get("approver_keys"):
+            files["keys/agent"] = "restrict " + self.agent_key("pub").read_text()
+            # A phone shows its public key as text, so the profile holds the text itself. `pty`: the phone reads and types.
+            files["keys/approver"] = "".join(f"restrict,pty {key.strip()}\n" for key in spec["approver_keys"])
+            files["gate.json"] = json.dumps({"apps": spec["apps"], "images": spec.get("images", {})})
+        for kind, name in {"webhook": "webhook", "tunnel": "tunnel.token"}.items():
+            if self.secret(kind).exists():
+                files[f"secrets/{name}"] = self.secret(kind).read_text().strip()
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w") as tar:
+            for name in ("apply.sh", "smoke.sh", "files"):
+                tar.add(HERE / "guest" / name, arcname=name)
+            for name, text in files.items():
+                info = tarfile.TarInfo(name)
+                info.size, info.mode = len(text.encode()), 0o600
+                tar.addfile(info, io.BytesIO(text.encode()))
+        return out.getvalue()
+
+    def push(self, script: str, bootstrap: str = "") -> str:
+        return self.root(
+            f"umask 022; d=$(mktemp -d /run/host-standard.XXXX); trap 'rm -rf \"$d\"' EXIT; tar -x --no-same-owner -C \"$d\" && {script}",
+            self.bundle(bootstrap),
+        )
+
+    def operator_ip(self) -> str:
+        """The address the VM itself sees this PC come from."""
+        return str(ipaddress.IPv4Address(self.ssh("echo ${SSH_CONNECTION%% *}").strip()))
+
+    def edge(self, *action: str) -> None:
+        provider = self.spec.get("provider", {})
+        if provider.get("kind") == "ovh":
+            subprocess.run([str(EDGE_TOOL), "--spec", str(HERE / provider["edge_spec"]), "--apply", *action], check=True)
+
+    def reinstall(self) -> None:
+        provider = self.spec.get("provider", {})
+        if provider.get("kind") != "ovh":
+            die("reinstall is written for OVH only; give this VM a clean Debian 13 yourself")
+        if "--yes" not in sys.argv:
+            die("this destroys everything on the VM; add --yes")
+        self.passphrase()
+        cli = ["ovhcloud", "--profile", provider["cli_profile"], "vps"]
+        done = subprocess.run([*cli, "image", "list", provider["service"], "-o", "json"], capture_output=True, text=True, check=False)
+        if done.returncode:
+            die("this OVH key may not reinstall, so nothing was touched; run: ovhcloud login --profile " + provider["cli_profile"])
+        # `ovhcloud login` makes its profile the default, and ovhcloud then refuses the edge firewall's own key.
+        if (rules := subprocess.run([str(EDGE_TOOL), "--spec", str(HERE / provider["edge_spec"]), "status"], capture_output=True, text=True, check=False)).returncode:
+            die(f"the edge firewall key does not work, so nothing was touched; if ~/.ovh.conf has `profile =` under [default], remove that line\n{rules.stderr[-400:]}")
+        images = json.loads(done.stdout[done.stdout.find("[") :]) if "[" in done.stdout else []
+        image = sorted({i["id"] for i in images if i.get("name", "").strip().lower() == "debian 13"})  # OVH lists one image twice
+        if len(image) != 1:
+            die(f"no single image named 'Debian 13', so nothing was touched: {[i.get('name') for i in images]}")
+        install = self.secret("install")
+        if not install.exists():
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"host-standard-install-{self.name}", "-f", str(install)], check=True)
+        public = Path(f"{install}.pub").read_text().strip()
+        usable = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", str(install)], capture_output=True, text=True, check=False).stdout.split()
+        if len(usable) < 2 or usable[:2] != public.split()[:2]:
+            die("the install key does not work, so nothing was touched")
+        mine = subprocess.run(["curl", "-4fsS", "-m10", "https://ifconfig.me/ip"], capture_output=True, text=True, check=True).stdout.strip()
+        self.edge("reconcile", "--source", str(ipaddress.IPv4Address(mine)))
+        subprocess.run([*cli, "reinstall", provider["service"], "--image-id", image[0], "--public-ssh-key", public, "--do-not-send-password", "--wait"], check=True)
+        # A new machine: old proofs and the old host key mean nothing.
+        self.state = {}
+        self.save(locked=False)
+        self.known_hosts.unlink(missing_ok=True)
+        self.wait()
+
+    def wait(self, *, seconds: int = 600) -> None:
+        command = [*self.target(self.state.get("locked", False))]
+        end = time.time() + seconds
+        while time.time() < end:
+            if subprocess.run([*command, "true"], capture_output=True, check=False).returncode == 0:
+                return
+            time.sleep(5)
+        why = subprocess.run([*command, "true"], capture_output=True, text=True, check=False).stderr.strip()
+        die(f"the host did not answer on SSH in time: {why}")
+
+    def apply(self) -> None:
+        locked = self.state.get("locked", False)
+        print(self.push('bash "$d/apply.sh"', "" if locked else self.operator_ip()))
+        # A new connection got in, so the new rules stay.
+        self.save(machine=self.ssh("cat /etc/machine-id").strip())
+        self.root("systemctl stop host-firewall-rollback.timer")
+
+    def join(self) -> None:
+        ts = self.spec["tailscale"]
+        flags = f"--hostname={ts['hostname']} --advertise-tags={ts['tag']} --accept-dns=false --accept-routes=false --ssh=false"
+        # Print the login link at once; the join itself keeps waiting on the VM for the owner's approval. A second call
+        # must not restart that wait: a restart makes a new link, and approving the old one adds a dead machine.
+        # So the link comes from the waiting unit's own output, never from tailscaled's cached one.
+        print(self.root(
+            "running() { tailscale status --json | grep -q '\"BackendState\": \"Running\"'; }; "
+            f"running || systemctl is-active -q host-join || {{ systemctl reset-failed host-join 2>/dev/null; systemd-run -q --unit=host-join tailscale up {flags}; }}; "
+            "for i in $(seq 60); do running && { echo \"joined $(tailscale ip -4)\"; exit; }; "
+            "systemctl is-failed -q host-join && { journalctl -u host-join -n20 --no-pager -o cat; exit 1; }; "
+            "u=$(journalctl -q -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID host-join) | grep -o 'https://login[^ ]*' | tail -n1); "
+            "[ -n \"$u\" ] && { echo \"open: $u\"; exit; }; sleep 1; done; exit 1"
+        ))
+
+    def console(self) -> None:
+        """Log in on the provider's web console by typing, because it cannot paste. `--test` logs out again; `--keys` also puts the profile's admin keys back, for when no SSH key opens the host."""
+        provider = self.spec.get("provider", {})
+        if provider.get("kind") != "ovh":
+            die("console is written for OVH only; log in by hand on this VM's own console")
+        done = subprocess.run(["ovhcloud", "--profile", provider["cli_profile"], "vps", "get-console-url", provider["service"], "-o", "json"], capture_output=True, text=True, check=False)
+        if not (url := re.search(r'https://[^\s"]+', done.stdout)):
+            die("OVH gave no console link; run: ovhcloud login --profile " + provider["cli_profile"])
+        keys = "--keys" in sys.argv[3:]
+        test = keys or "--test" in sys.argv[3:]
+        steps = {}
+        if keys:
+            texts = " ".join(f'"{Path(key).expanduser().read_text().strip()}"' for key in self.spec["admin_keys"])
+            steps = {"before": f"printf '%s\\n' {texts} > keys.new",
+                     "root": f"sh -c 'ssh-keygen -lf keys.new && install -m 644 keys.new /etc/ssh/authorized_keys.d/{self.spec['admin_user']}; rm -f keys.new'"}
+        shot = str(CONFIG / f"{self.name}.console.ppm") if test else None
+        body = {"url": url[0], "user": self.spec["admin_user"], "passphrase": self.passphrase().strip(), "leave": test, "shot": shot, **steps}
+        subprocess.run(["bun", str(HERE / "console.ts")], input=json.dumps(body), text=True, check=True)
+        if test:
+            print(f"typed and logged out; last screen: {shot}")
+        else:
+            print(f"the console is now logged in; open it and carry on, and type `exit` when done:\n{url[0]}")
+
+    def run(self) -> None:
+        """One root command, for an agent: no prompt, because the sudo passphrase comes from this PC's file."""
+        if len(sys.argv) != 4:
+            die("give the command as one quoted argument")
+        print(self.root(sys.argv[3]), end="")
+
+    def gate(self) -> None:
+        """The agent's own key; the VM decides what it may do."""
+        words = sys.argv[3:]
+        login = ["-l", "agent", "-i", str(self.agent_key()), "-o", "IdentitiesOnly=yes"]
+        command = self.target(self.state.get("locked", False))
+        script = None if words[:1] == ["propose"] else subprocess.DEVNULL
+        sys.exit(subprocess.run([command[0], *login, *command[1:], " ".join(words)], stdin=script, check=False).returncode)
+
+    def maintain(self) -> None:
+        user, key = self.spec["admin_user"], " ".join(self.agent_key("pub").read_text().split()[:2])
+        print("# after the owner approves, `apply`, `run` and `verify` work from this PC for 30 minutes", file=sys.stderr)
+        script = f"""# Opens FULL ROOT to the PC for 30 minutes. Approve only if you asked for it.
+set -eu
+keys=/etc/ssh/authorized_keys.d/{user}
+rule=/etc/sudoers.d/92-maintain
+until=$(date -u -d +30min +%Y%m%d%H%M%S)Z
+key='{key}'
+echo "expiry-time=\\"$until\\" $key" >>$keys
+echo "{user} ALL=(ALL) NOTAFTER=$until NOPASSWD: ALL" >$rule.new
+visudo -cqf $rule.new
+chmod 440 $rule.new
+mv $rule.new $rule
+systemd-run -q --on-active=30min sh -c "rm -f $rule; sed -i /^expiry-time=/d $keys"
+echo "open until $until"
+"""
+        login = ["-l", "agent", "-i", str(self.agent_key()), "-o", "IdentitiesOnly=yes"]
+        command = self.target(self.state.get("locked", False))
+        sys.exit(subprocess.run([command[0], *login, *command[1:], "propose OPEN ROOT to the PC for 30 minutes"], input=script.encode(), check=False).returncode)
+
+    def prove(self) -> None:
+        machine = self.ssh("cat /etc/machine-id", tailnet=False if not self.state.get("locked") else None).strip()
+        if not self.spec.get("tailnet_ip"):
+            self.save(tailnet_ip=self.root("tailscale ip -4").strip())
+        proofs = {"tailnet_ssh": self.ssh("cat /etc/machine-id", tailnet=True, check=False).strip() == machine}
+        proofs["sudo"] = proofs["tailnet_ssh"] and (
+            self.ssh("sudo -n true 2>/dev/null && echo open || echo asks", tailnet=True).strip() == "asks"
+            and self.root("id -u", tailnet=True, check=False).strip() == "0"
+        )
+        user = self.spec["admin_user"]
+        login = self.root(f"journalctl -q -t login --since @$(stat -c %Y /var/lib/host-standard/passphrase-set) -g 'pam_unix.login:session.: session opened for user {user}' -o short-iso -n1 || true").strip()
+        proofs["console"] = bool(login)
+        self.save(machine=machine, proofs=proofs)
+        for name, ok in proofs.items():
+            print("ok  " if ok else "MISSING", name)
+        if not proofs["console"]:
+            print("  log in once on the provider's web console with the passphrase, then run prove again")
+
+    def lock(self) -> None:
+        self.prove()
+        if not all(self.state["proofs"].values()):
+            die("not locking: a proof is missing")
+        # Rollback stays armed until a new tailnet session works with the permit gone.
+        self.root("if systemctl is-active -q host-firewall-rollback.timer; then echo 'a rollback is still pending; retry in 5 minutes' >&2; exit 1; fi; "
+                  "cp /etc/host-standard/firewall.nft /run/firewall.before && systemd-run -q --collect --on-active=180 --unit=host-firewall-rollback "
+                  "sh -c 'cp /run/firewall.before /etc/host-standard/firewall.nft; nft -f /etc/host-standard/firewall.nft'", tailnet=True)
+        self.root("sed -i '/ip saddr .* tcp dport 22 accept/d' /etc/host-standard/firewall.nft && nft -f /etc/host-standard/firewall.nft", tailnet=True)
+        if self.ssh("cat /etc/machine-id", tailnet=True, check=False).strip() != self.state["machine"]:
+            die("tailnet SSH failed after the change; the firewall rolls back by itself within 3 minutes")
+        self.root("systemctl stop host-firewall-rollback.timer", tailnet=True)
+        self.save(locked=True)
+        self.edge("close")
+        print("locked: SSH answers on the tailnet only")
+
+    def finish(self) -> None:
+        """Drop the install key, on the VM and here. From then on only the owner's keys open the host."""
+        if not self.state.get("locked"):
+            die("lock first")
+        install = self.secret("install")
+        if not install.exists():
+            die("nothing to do: there is no install key")
+        user = self.spec["admin_user"]
+        owner = [Path(key).expanduser() for key in self.spec["admin_keys"]]
+        prints = [subprocess.run(["ssh-keygen", "-lf", str(key)], capture_output=True, text=True, check=True).stdout.split()[1] for key in owner]
+        # The owner's key may need a passphrase, so only the owner can prove it: the VM's own log must show that login.
+        log = self.root(f"journalctl -q -t sshd -t sshd-session -o cat -g '^Accepted publickey for {user} ' || true")
+        if not any(line.split()[-1] in prints for line in log.splitlines() if line.strip()):
+            die("not removing the install key: the owner's key has never opened this host. Log in once with it: ssh " + self.spec["ssh"])
+        keys = shlex.quote("".join(key.read_text().strip() + "\n" for key in owner))
+        path = f"/etc/ssh/authorized_keys.d/{user}"
+        self.root(f"printf %s {keys} > {path}.new && ssh-keygen -lf {path}.new >/dev/null && chmod 0644 {path}.new && mv {path}.new {path} && rm -f /home/{user}/.ssh/authorized_keys")
+        if self.ssh("true && echo in", check=False).strip():
+            die("the install key still opens the host")
+        install.unlink()
+        Path(f"{install}.pub").unlink()
+        print("install key removed; the owner's keys remain")
+
+    def reboot(self) -> None:
+        read = "cat /proc/sys/kernel/random/boot_id"
+        before = self.ssh(read).strip()
+        self.root("systemd-run -q --on-active=1 systemctl reboot")
+        end = time.time() + 600
+        while time.time() < end:
+            time.sleep(3)
+            now = self.ssh(read, check=False).strip()
+            if now and now != before:
+                # Let late units settle, so a check does not read a half-started host.
+                self.ssh("systemctl is-system-running --wait >/dev/null || true")
+                print("rebooted")
+                return
+        die("no new boot within 10 minutes; use the provider's web console")
+
+    def verify(self) -> None:
+        out = self.root("/usr/local/sbin/host-verify || true")
+        print(out)
+        sys.exit(1 if "FAIL" in out or not out else 0)
+
+    def smoke(self) -> None:
+        print(self.push('bash "$d/smoke.sh"'))
+
+
+COMMANDS = {"passphrase": Host.make_passphrase, "reinstall": Host.reinstall, "apply": Host.apply, "join": Host.join,
+            "console": Host.console, "run": Host.run, "gate": Host.gate, "maintain": Host.maintain, "prove": Host.prove, "lock": Host.lock, "finish": Host.finish, "reboot": Host.reboot, "verify": Host.verify, "smoke": Host.smoke}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 3 or sys.argv[2] not in COMMANDS:
+        sys.exit(__doc__)
+    COMMANDS[sys.argv[2]](Host(sys.argv[1]))

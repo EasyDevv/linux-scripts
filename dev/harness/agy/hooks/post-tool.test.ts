@@ -101,7 +101,7 @@ describe("post-tool", () => {
 		const state = loadState("conv-post");
 		expect(state.ruleFiles).toEqual([rulePath]);
 		expect(state.pending).toHaveLength(1);
-		expect(state.pending[0]).toContain("<project_rules>");
+		expect(state.pending[0]).toContain('<rule path=".agents/rules/ts-rule.md">');
 		expect(state.pending[0]).toContain("Use strict types.");
 	});
 

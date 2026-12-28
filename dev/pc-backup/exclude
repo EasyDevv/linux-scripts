@@ -1,0 +1,111 @@
+# What can be downloaded or built again. Everything else under the home folder is backed up,
+# so a new project or .env is covered without anyone adding it here.
+# Syntax: restic --exclude-file. A path without a leading slash matches at any depth.
+
+# build output and dependencies
+node_modules
+target
+.svelte-kit
+.next
+.output
+.wxt
+.turbo
+.moon/cache
+.gradle
+.kotlin
+.venv
+venv
+__pycache__
+.ruff_cache
+.vite
+.dart-tool
+*.tsbuildinfo
+
+# test browsers' profiles
+.user-data
+
+# downloads, caches, toolchains
+/home/*/.cache
+/home/*/.npm
+/home/*/.bun
+/home/*/.cargo/registry
+/home/*/.cargo/git
+/home/*/.rustup
+/home/*/.proto
+/home/*/.pub-cache
+/home/*/.gradle
+/home/*/.jdks
+/home/*/.java
+/home/*/.dotnet
+/home/*/.flutter
+/home/*/.dartServer
+/home/*/.semgrep
+/home/*/.ref
+/home/*/.iso
+/home/*/.vm-images
+/home/*/.vm-shared
+/home/*/.ollama
+/home/*/.nv
+/home/*/.triton
+/home/*/.cupy
+/home/*/.lhotse
+/home/*/.steam
+/home/*/.wine
+/home/*/.android/avd
+/home/*/.android/cache
+/home/*/.vscode/extensions
+/home/*/.toss-mcp-cache
+/home/*/.factory
+/home/*/다운로드
+/home/*/archive
+/home/*/bench
+/home/*/flutter
+/home/*/go/pkg/mod
+/home/*/dev/product/my-voice/tests/bench/out
+
+# browsers and apps that sync or log in again
+/home/*/.zen
+/home/*/.mozilla
+/home/*/.config/BraveSoftware
+/home/*/.config/chromium*
+/home/*/.config/google-chrome*
+/home/*/.config/vivaldi*
+/home/*/.config/net.imput.helium
+/home/*/.config/orca
+/home/*/.config/Code
+/home/*/.config/heroic
+/home/*/.config/*/Cache
+/home/*/.config/*/Code Cache
+/home/*/.config/*/GPUCache
+
+# ~/.local
+/home/*/.local/share/Trash
+/home/*/.local/share/Steam
+/home/*/.local/share/containers
+/home/*/.local/share/uv
+/home/*/.local/share/pnpm
+/home/*/.local/share/lutris
+/home/*/.local/share/umu
+/home/*/.local/share/flatpak
+/home/*/.local/share/libvirt
+/home/*/.local/share/baloo
+/home/*/.local/share/downtify-chromium
+/home/*/.local/share/Jellyfin Media Player
+/home/*/.local/share/vuln-feeds
+/home/*/.local/share/my-voice/models
+/home/*/.local/share/my-voice/lib
+/home/*/.local/share/hermes/bundles
+/home/*/.local/share/claude/versions
+/home/*/.local/share/dashboard/browser
+/home/*/.local/share/com.*
+/home/*/.local/share/webkitgtk-*
+/home/*/.local/state/orchestration/worktrees
+/home/*/.local/state/nvim
+
+# a container's database files: this account cannot read them, and a copy of a running database is not a backup.
+# Dump it instead (db-snapshot) into a folder that is backed up.
+/home/*/dev/volume
+
+# files already brought back, and the list built from the copies
+/home/*/pc-restore
+/home/*/.local/state/pc-backup/index.tsv*

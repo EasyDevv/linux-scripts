@@ -1,0 +1,20 @@
+{
+	"ssh": "example-vps",
+	"public_ip": "203.0.113.10",
+	"admin_user": "debian",
+	"admin_keys": ["~/.ssh/example_vps_agent.pub"],
+	"probe_key": "~/.ssh/example_probe.pub",
+	"agent_key": "~/.ssh/example_vps_agent",
+	"approver_keys": ["ecdsa-sha2-nistp256 AAAA_THE_PHONE_KEY phone"],
+	"images": { "global": "ghcr.io/example/global" },
+	"apps": ["global", "kr"],
+	"timezone": "Asia/Seoul",
+	"reboot_time": "04:30",
+	"tailscale": { "hostname": "example-vps", "tag": "tag:vps" },
+	"provider": {
+		"kind": "ovh",
+		"service": "vps-00000000.vps.ovh.us",
+		"cli_profile": "owner-offline",
+		"edge_spec": "profiles/example.edge.example.json"
+	}
+}

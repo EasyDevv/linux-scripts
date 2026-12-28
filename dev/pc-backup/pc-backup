@@ -1,0 +1,319 @@
+#!/usr/bin/env bash
+# Backs up this PC to the home server. The server only lets this PC add: old copies cannot be changed or deleted from here.
+#
+#   pc-backup                       what is saved, when, and what git alone would lose
+#   pc-backup run                   back up now (a timer does this every day)
+#   pc-backup find NAME             list saved files whose name matches (* works)
+#   pc-backup versions PATH         the different versions of PATH the copies hold, as JSON
+#   pc-backup restore PATH [WHEN]   bring PATH back into ~/pc-restore, never over the original; WHEN is an ID from `list`
+#                                   --back first: to its own place instead, only when nothing is there now
+#   pc-backup only-here             repositories with work GitHub alone would not bring back
+#   pc-backup list                  the saved copies
+#   pc-backup check                 read back part of the store and check it
+#   pc-backup index                 build the searchable list of all copies again (a backup keeps it up to date)
+#   pc-backup setup SSH_TARGET      key, encryption password, store, timer (the server side: home-server/scripts/host/pc-backup.sh)
+#
+# The dashboard's Backup screen (~/dev/dashboard/apps/server/src/backup.rs) runs `status --json`, and `run` and
+# `restore` with --detach: those go on in their own systemd unit.
+# What is left out is in `exclude`, next to this file. Design: ~/dev/dashboard/docs/security/261228-dev-pc-security-consensus.md
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/pc-backup
+state=${XDG_STATE_HOME:-$HOME/.local/state}/pc-backup
+key=$HOME/.ssh/pc_backup
+unit=$HOME/.config/systemd/user
+version=0.20.0
+sha=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
+bin=$HOME/.local/share/pc-backup/restic-$version
+umask 077
+mkdir -p "$state"
+
+die() {
+	echo "pc-backup: $*" >&2
+	exit 1
+}
+[[ -f $conf/target || ${1:-} == setup || ${2:-} == --json ]] || die "not set up yet; run: pc-backup setup USER@HOST"
+target=$(cat "$conf/target" 2>/dev/null || true)
+# Only this user's ssh options: inside an agent's sandbox the system file looks foreign-owned and ssh refuses it.
+ssh=(ssh -F /dev/null -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30
+	-o "UserKnownHostsFile=$conf/known_hosts" -o StrictHostKeyChecking=accept-new)
+r() { "$bin" -r rclone:pc -o "rclone.program=${ssh[*]} $target" --password-file "$conf/password" "$@"; }
+
+fetch() {
+	[[ -x $bin ]] && return
+	mkdir -p "$(dirname "$bin")"
+	curl -fsSL "https://github.com/restic/restic/releases/download/v$version/restic_${version}_linux_amd64.bz2" -o "$bin.bz2"
+	echo "$sha  $bin.bz2" | sha256sum -c --quiet
+	bunzip2 -f "$bin.bz2"
+	chmod 755 "$bin"
+}
+
+tell() { # a failed backup must not stay silent: desktop, and Discord when a webhook file is named
+	notify-send -u critical "PC 백업 실패" "$1" 2>/dev/null || true
+	local hook
+	hook=$(cat "$conf/webhook" 2>/dev/null) || return 0
+	printf 'url = "%s"\n' "$hook" | curl -fsS -o /dev/null -K - -H 'Content-Type: application/json' \
+		-d "$(jq -n --arg t "🚨 **$(uname -n)** PC 백업 실패: $1" '{content:$t,allowed_mentions:{parse:[]}}')" 2>/dev/null || true
+}
+
+only_here() { # one line per repository that GitHub alone would not bring back
+	local git repo remote ahead dirty stash
+	find "$HOME/dev" "$HOME"/.agents "$HOME"/.pi/agent "$HOME"/.claude "$HOME"/.local/share/scripts -maxdepth 4 \
+		\( -name node_modules -o -name target \) -prune -o -name .git -type d -print 2>/dev/null | sort | while read -r git; do
+		repo=${git%/.git}
+		cd "$repo" || continue
+		remote=$(git remote | head -1)
+		ahead=$(git log --branches --not --remotes --oneline 2>/dev/null | wc -l)
+		dirty=$(timeout 30 git status --porcelain 2>/dev/null | wc -l)
+		stash=$(git stash list 2>/dev/null | wc -l)
+		[[ $remote && $ahead == 0 && $dirty == 0 && $stash == 0 ]] && continue
+		printf '%s\t%s\t%s\t%s\t%s\n' "${repo/#$HOME/\~}" "${remote:-none}" "$ahead" "$dirty" "$stash"
+	done
+}
+
+progress() { # restic's lines: how far it is goes to `running`, everything else to the log
+	local line before
+	# Against the size of the last copy: restic's own percentage goes back and forth while it still counts files.
+	before=$(jq -r '.total_bytes_processed // 0' "$state/last.json" 2>/dev/null || echo 0)
+	while IFS= read -r line; do
+		if [[ $line == '{"message_type":"status"'* ]]; then
+			[[ $line =~ \"bytes_done\":([0-9]+) ]] && ((before > 0)) &&
+				echo "$$ $(awk -v n="${BASH_REMATCH[1]}" -v all="$before" 'BEGIN {p = n / all; printf "%.3f", (p > 0.99 ? 0.99 : p)}')" >"$state/running.new" &&
+				mv "$state/running.new" "$state/running"
+		else
+			printf '%s\n' "$line" >>"$state/last.log"
+		fi
+	done
+}
+
+finish() {
+	rm -f "$state/running"
+	if (($1 == 0)); then
+		rm -f "$state/failed"
+	else
+		# The last words that say something: restic's own message out of its JSON, no figures.
+		{ jq -Rr 'fromjson? // {message: .} | .message // .error.message // empty' "$state/last.log" | tail -3 | tail -c 300; } >"$state/failed"
+		[[ -s $state/failed ]] || echo "stopped halfway" >"$state/failed"
+		tell "$(cat "$state/failed")"
+	fi
+}
+
+copies() { # the saved copies, newest first, kept here so a screen need not ask the server
+	r snapshots --json | jq -c '[.[] | {id, time, files: .summary.total_files_processed,
+		bytes: .summary.total_bytes_processed, added: .summary.data_added_packed}] | sort_by(.time) | reverse' >"$state/copies.json.new"
+	mv "$state/copies.json.new" "$state/copies.json"
+}
+
+index() { # from nothing, oldest copy first, so deleted files keep the copy that last had them
+	local id
+	copies
+	rm -f "$state/index.tsv"
+	for id in $(jq -r 'reverse | .[].id' "$state/copies.json"); do
+		r ls "$id" --json | "$here/index.py" "$state/index.tsv"
+	done
+}
+
+literal() { sed 's/[][*?\\]/\\&/g' <<<"$1"; } # a path as a restic pattern that means only itself
+
+versions() { # newest first; copies that hold the same version count once, a folder has one version per copy
+	local path
+	path=$(realpath -ms "$1")
+	r find --json "$(literal "$path")" | jq -c --arg path "$path" --slurpfile copies "$state/copies.json" '
+		($copies[0] | map({key: .id, value: .time}) | from_entries) as $time
+		| [.[] | .snapshot as $id | .matches[]? | select(.path == $path)
+			| {copy: $id, time: ($time[$id] // .mtime), changed: .mtime, size: (.size // 0), kind: .type}]
+		| sort_by(.time) | group_by(if .kind == "dir" then .copy else [.changed, .size] end)
+		| map(last) | sort_by(.time) | reverse'
+}
+
+restore() { # [--back] [--job ID] PATH [WHEN]
+	local back="" made place dest
+	job="" path="" when="" stage="" # not local: the EXIT trap uses them after this function ended
+	while [[ ${1:-} == --* ]]; do
+		case $1 in --back) back=1 ;; --job)
+			job=$2
+			shift
+			;;
+		*) die "unknown option $1" ;; esac
+		shift
+	done
+	path=$(realpath -ms "${1:?path}")
+	when=${2:-latest}
+	mkdir -p "$state/restores"
+	if [[ $job ]]; then
+		exec 2>"$state/restores/$job.err"
+		note running ""
+		trap 'code=$?; ((code == 0)) || note failed ""; [[ ! $stage ]] || rm -rf "$stage"; rm -f "$state/restores/$job.err"' EXIT
+	else
+		trap '[[ ! $stage ]] || rm -rf "$stage"' EXIT
+	fi
+	if [[ $back ]]; then
+		dest=$path
+		[[ $path == "$HOME"/* ]] || die "only files of your home folder go back to their place: $path"
+		[[ ! -e $path && ! -L $path ]] || die "something is there now: $path"
+	else
+		made=$(jq -r --arg id "$when" '[.[] | select($id == "latest" or (.id | startswith($id)))][0].time // empty' "$state/copies.json")
+		[[ $made ]] || die "no such copy: $when"
+		place=${path#"$HOME"/}
+		dest=$HOME/pc-restore/$(date -d "$made" +%F_%H%M)/${place#/}
+	fi
+	mkdir -p "$HOME/pc-restore"
+	stage=$(mktemp -d "$HOME/pc-restore/.part-XXXXXX")
+	r restore "$when" --target "$stage" --include "$(literal "$path")" --quiet >&2
+	[[ -e $stage$path || -L $stage$path ]] || die "not in that copy: $path (try: pc-backup find '$(basename "$path")')"
+	mkdir -p "$(dirname "$dest")"
+	[[ $back ]] || rm -rf "$dest"
+	mv -nT "$stage$path" "$dest"
+	[[ ! -e $stage$path && ! -L $stage$path ]] || die "something is there now: $dest"
+	[[ ! $job ]] || note "done" "$dest"
+	echo "restored: $dest"
+}
+
+note() { # what the screen shows about a restore: STATE DEST
+	jq -nc --arg id "$job" --arg path "$path" --arg copy "$when" --arg state "$1" --arg dest "$2" --argjson pid $$ \
+		--arg error "$([[ $1 == failed ]] && tail -c 300 "$state/restores/$job.err" 2>/dev/null)" \
+		'{id: $id, path: $path, copy: $copy, state: $state, dest: $dest, pid: $pid, error: $error}' >"$state/restores/$job.new"
+	mv "$state/restores/$job.new" "$state/restores/$job.json"
+}
+
+status_json() {
+	[[ -f $conf/target && -s $state/last.json ]] || {
+		echo '{"ready":false}'
+		return
+	}
+	local pid="" percent="" avail=0 total=0 next file
+	[[ ! -f $state/running ]] || read -r pid percent <"$state/running" || true
+	[[ $pid && -d /proc/$pid ]] || percent=""
+	[[ ! -f $state/free ]] || read -r avail total <"$state/free" || true
+	next=$(systemctl --user list-timers pc-backup.timer --output=json 2>/dev/null | jq -r '.[0].next // 0' || echo 0)
+	find "$state/restores" -mmin +1440 -name '*.json' -delete 2>/dev/null || true
+	for file in "$state"/restores/*.json; do
+		[[ -f $file ]] || continue
+		jq -e '.state == "running"' "$file" >/dev/null && [[ ! -d /proc/$(jq .pid "$file") ]] &&
+			jq -c '.state = "failed" | .error = "stopped halfway"' "$file" >"$file.new" && mv "$file.new" "$file"
+	done
+	jq -nc --argjson at "$(stat -c %Y "$state/last.json")" --slurpfile last "$state/last.json" --arg percent "$percent" \
+		--arg failed "$(cat "$state/failed" 2>/dev/null)" --argjson failedAt "$(stat -c %Y "$state/failed" 2>/dev/null || echo 0)" \
+		--argjson avail "${avail:-0}" --argjson total "${total:-0}" --argjson next "$((next / 1000000))" --arg host "${target#*@}" \
+		--slurpfile copies <(cat "$state/copies.json" 2>/dev/null || echo '[]') --slurpfile restores <(cat "$state"/restores/*.json 2>/dev/null) \
+		'{ready: true, host: $host, at: $at, files: $last[0].total_files_processed, bytes: $last[0].total_bytes_processed,
+			free: $avail, total: $total, next: $next, running: (if $percent == "" then null else ($percent | tonumber) end),
+			failed: (if $failedAt == 0 then null else {at: $failedAt, error: $failed} end), copies: $copies[0],
+			restores: [$restores[] | del(.pid)]}'
+}
+
+run() {
+	exec 9>"$state/lock"
+	flock -n 9 || die "a backup is already running"
+	: >"$state/last.log"
+	# On exit, not on ERR: a failure inside a helper ends the script before an ERR trap here would run.
+	trap 'finish $?' EXIT
+	echo "$$ 0" >"$state/running"
+	local meta=$state/meta
+	mkdir -p "$meta"
+	pacman -Qqen >"$meta/packages.txt"
+	pacman -Qqem >"$meta/packages-foreign.txt" || true
+	systemctl list-unit-files --state=enabled --no-legend | awk '{print $1}' >"$meta/units-system.txt"
+	systemctl --user list-unit-files --state=enabled --no-legend | awk '{print $1}' >"$meta/units-user.txt"
+	only_here >"$meta/only-here.tsv"
+	# /etc: this account cannot read a few files (sudoers, Wi-Fi passwords); their names are kept so nobody is surprised.
+	find /etc \( -type f -readable -o -type l \) -print >"$state/etc.list" 2>/dev/null || true
+	find /etc \( -type f -o -type d \) ! -readable -print >"$meta/etc-not-saved.txt" 2>/dev/null || true
+	date -Is >"$meta/stamp"
+	RESTIC_PROGRESS_FPS=1 r backup --one-file-system --exclude-file "$here/exclude" --exclude-caches --tag pc --json \
+		--files-from-verbatim "$state/etc.list" "$HOME" 2>&1 | progress
+	# Proof, not trust: read one file of this very copy back from the server and compare it.
+	r dump latest "$meta/stamp" 2>>"$state/last.log" | cmp - "$meta/stamp" 2>>"$state/last.log"
+	jq -c 'select(.message_type=="summary")' "$state/last.log" | tail -1 >"$state/last.json"
+	"${ssh[@]}" "$target" df | tail -1 >"$state/free"
+	copies
+	r ls latest --json | "$here/index.py" "$state/index.tsv" 2>>"$state/last.log"
+	if [[ $(date +%u) == 7 ]]; then check >>"$state/last.log" 2>&1; fi
+	status
+}
+
+check() { r check --read-data-subset="$((10#$(date +%V) % 20 + 1))/20" --quiet && echo "store ok"; }
+
+status() {
+	[[ -s $state/last.json ]] || die "no backup yet; run: pc-backup run"
+	local age size avail total
+	age=$((($(date +%s) - $(stat -c %Y "$state/last.json")) / 3600))
+	size=$(jq -r .total_bytes_processed "$state/last.json" | numfmt --to=iec)
+	read -r avail total <"$state/free"
+	echo "last backup   $(date -r "$state/last.json" '+%F %H:%M') (${age}h ago), $(jq -r .total_files_processed "$state/last.json") files, $size"
+	echo "server disk   $(numfmt --to=iec "$avail") free of $(numfmt --to=iec "$total")"
+	echo "next backup   $(systemctl --user show pc-backup.timer -p NextElapseUSecRealtime --value)"
+	echo "git alone would lose work in $(wc -l <"$state/meta/only-here.tsv") repositories (saved here):"
+	awk -F'\t' '{printf "  %-44s %s%s%s%s\n",$1,($2=="none"?"no GitHub copy  ":""),($3>0?$3" commits not pushed  ":""),($4>0?$4" files not committed  ":""),($5>0?$5" stashes":"")}' "$state/meta/only-here.tsv"
+	((age < 72)) || die "the last backup is older than 3 days"
+}
+
+setup() {
+	[[ ${1:-} == *@* ]] || die "setup USER@HOST"
+	mkdir -p "$conf"
+	[[ -f $key ]] || ssh-keygen -q -t ed25519 -N '' -C "pc-backup@$(uname -n)" -f "$key"
+	[[ -f $conf/password ]] || python3 -c 'import secrets; a="abcdefghjkmnpqrstuvwxyz23456789"; print("-".join("".join(secrets.choice(a) for _ in range(5)) for _ in range(6)))' >"$conf/password"
+	echo "$1" >"$conf/target"
+	target=$1
+	fetch
+	if ! "${ssh[@]}" "$target" df >/dev/null; then
+		echo "Give the server this key first (home-server/scripts/host/pc-backup.sh), then run setup again:"
+		cat "$key.pub"
+		exit 1
+	fi
+	r cat config >/dev/null 2>&1 || r init
+	mkdir -p "$unit"
+	cat >"$unit/pc-backup.service" <<-U
+		[Unit]
+		Description=Back up this PC to the home server
+
+		[Service]
+		Type=oneshot
+		ExecStart=$here/pc-backup run
+		Nice=15
+		IOSchedulingClass=idle
+	U
+	cat >"$unit/pc-backup.timer" <<-U
+		[Unit]
+		Description=Daily PC backup
+
+		[Timer]
+		OnCalendar=12:30
+		Persistent=true
+		RandomizedDelaySec=10min
+
+		[Install]
+		WantedBy=timers.target
+	U
+	systemctl --user daemon-reload
+	systemctl --user enable -q --now pc-backup.timer
+	echo "set up. Write the password in $conf/password on paper: without it the copies cannot be opened on a new PC."
+}
+
+{ # read whole before it runs, so changing this file does not break a backup under way
+	case "${1:-status}" in
+	run)
+		if [[ ${2:-} == --detach ]]; then systemctl --user start --no-block pc-backup.service; else fetch && run; fi
+		;;
+	status) if [[ ${2:-} == --json ]]; then status_json; else status; fi ;;
+	only-here) only_here ;;
+	index) index ;;
+	versions) versions "${2:?path}" ;;
+	list) r snapshots --compact ;;
+	check) check ;;
+	find) r find --long "${2:?name}" ;;
+	restore)
+		shift
+		if [[ ${1:-} == --detach ]]; then
+			job=$(date +%s)-$$
+			systemd-run --user --quiet --collect --expand-environment=no --unit "pc-restore-$job" "$here/pc-backup" restore --job "$job" "${@:2}"
+			echo "$job"
+		else
+			restore "$@"
+		fi
+		;;
+	setup) setup "${2:-}" ;;
+	*) sed -n '2,/^[^#]/{/^#/p}' "$0" ;;
+	esac
+	exit
+}

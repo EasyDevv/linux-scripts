@@ -1,0 +1,344 @@
+#!/usr/bin/python3 -I
+"""The line between daily work and root, held by this host and not by the PC that logs in.
+
+`host-gate agent` is all the `agent` key can run (sshd ForceCommand + one sudoers line). No prompt:
+  status | logs APP [LINES] | restart APP | deploy APP IMAGE@sha256:… | rollback APP
+  propose TITLE  (script on stdin; nothing runs) | result ID
+`host-gate approve` is all the `approver` key (the owner's phone) can run:
+  (nothing)  read each waiting script and run it by typing its code | stop | start  (shut / open the agent's side)
+
+A script runs once, as root, from the bytes that were shown. It is plain ASCII and short, because the reader is a
+person with a phone: no control characters or look-alike letters can hide a line.
+"""
+import fcntl
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+STATE = "/var/lib/host-gate"
+JOBS = f"{STATE}/jobs"
+STOP = f"{STATE}/stopped"
+QUADLETS = "/etc/containers/systemd"
+MAX_BYTES, MAX_LINE, MAX_WAITING, LIFE = 8192, 200, 5, 30 * 60
+DIGEST = re.compile(r"[a-z0-9][a-z0-9./_-]*(?::[0-9]+/[a-z0-9./_-]+)?@sha256:[0-9a-f]{64}")
+
+
+def die(text: str) -> None:
+    sys.exit(f"host-gate: {text}")
+
+
+def run(*args: str, timeout: int = 60) -> subprocess.CompletedProcess:
+    return subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout, check=False)
+
+
+def notify(text: str) -> None:
+    if os.path.exists("/etc/host-standard/webhook"):
+        # Its own unit: a slow Discord must not hold the caller.
+        run("systemd-run", "-q", "--collect", "/usr/local/sbin/host-notify", text)
+
+
+def plain(text: str) -> str:
+    """Output for a terminal: nothing in it can move the cursor or recolour what was shown before."""
+    return "".join(c if c in "\n\t" or c.isprintable() else "?" for c in text)
+
+
+def config() -> dict:
+    with open("/etc/host-standard/gate.json", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def write(path: str, text: str, mode: int = 0o600) -> None:
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as file:
+        file.write(text)
+        os.fchmod(file.fileno(), mode)
+    os.replace(path + ".new", path)
+
+
+# -- apps --
+def app_of(args: list[str]) -> str:
+    if not args or args[0] not in config()["apps"]:
+        die("which app? one of: " + ", ".join(config()["apps"]))
+    return args[0]
+
+
+def quadlet(app: str) -> str:
+    path = f"{QUADLETS}/{app}.container"
+    if not os.path.exists(path):
+        die(f"{app} is not installed yet: propose a script that writes {path} (start from /etc/host-standard/examples)")
+    return path
+
+
+def image(app: str) -> str:
+    with open(quadlet(app), encoding="utf-8") as file:
+        found = re.findall(r"^Image=(.+)$", file.read(), re.M)
+    if len(found) != 1:
+        die(f"{app}: its file must have exactly one Image= line")
+    return found[0]
+
+
+def start(app: str, wanted: str) -> bool:
+    path = quadlet(app)
+    with open(path, encoding="utf-8") as file:
+        text = file.read()
+    write(path, re.sub(r"^Image=.+$", lambda _: f"Image={wanted}", text, flags=re.M), 0o644)
+    run("systemctl", "daemon-reload")
+    return restart(app)
+
+
+def restart(app: str) -> bool:
+    if run("systemctl", "restart", f"{app}.service", timeout=300).returncode:
+        return False
+    show = ("systemctl", "show", f"{app}.service", "-p", "ActiveState,NRestarts", "--value")
+    first = run(*show).stdout
+    # An app that starts and dies within seconds is not up.
+    for _ in range(10):
+        time.sleep(1)
+        if run(*show).stdout != first:
+            return False
+    return "active" in first.split()
+
+
+def history(app: str) -> list[str]:
+    try:
+        with open(f"{STATE}/{app}.json", encoding="utf-8") as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return []
+
+
+def switch(app: str, wanted: str, word: str) -> None:
+    before = image(app)
+    pulled = run("podman", "pull", "-q", wanted, timeout=900)
+    if pulled.returncode:
+        die(f"cannot pull {wanted}: {pulled.stderr.strip()[-300:]}")
+    if start(app, wanted):
+        if before != wanted:
+            write(f"{STATE}/{app}.json", json.dumps([before, *history(app)][:20]))
+        notify(f"🚀 {word} {app}: {wanted}")
+        print(f"{word} {app}: running {wanted}")
+        return
+    log = plain(run("journalctl", "-u", app, "-n", "20", "--no-pager", "-o", "cat").stdout)
+    back = start(app, before)
+    notify(f"❌ {word} {app} failed, {'the old image runs again' if back else 'AND THE OLD IMAGE IS DOWN TOO'}")
+    die(f"{app} did not stay up with {wanted}; {'the old image runs again' if back else 'the old image is down too'}\n{log}")
+
+
+def deploy(args: list[str]) -> None:
+    app = app_of(args)
+    allowed = config()["images"].get(app)
+    if not allowed:
+        die(f"no image source for {app}: set images.{app} in the profile and apply")
+    wanted = args[1] if len(args) == 2 else ""
+    if not DIGEST.fullmatch(wanted) or wanted.split("@")[0] != allowed:
+        die(f"deploy {app} {allowed}@sha256:<64 hex digits>; a tag can change under you, a digest cannot")
+    switch(app, wanted, "deploy")
+
+
+def rollback(args: list[str]) -> None:
+    app = app_of(args)
+    past = history(app)
+    if not past:
+        die(f"{app} has no earlier image")
+    switch(app, past[0], "rollback")
+
+
+def restart_app(args: list[str]) -> None:
+    app = app_of(args)
+    quadlet(app)
+    if not restart(app):
+        die(f"{app} did not stay up; see: logs {app}")
+    print(f"{app} restarted")
+
+
+def logs(args: list[str]) -> None:
+    app = app_of(args)
+    lines = args[1] if len(args) > 1 else "200"
+    if not lines.isdigit():
+        die("logs APP [LINES]")
+    print(plain(run("journalctl", "-u", f"{app}.service", "-n", str(min(int(lines), 5000)), "--no-pager", "-o", "short-iso").stdout), end="")
+
+
+def status(_: list[str]) -> None:
+    try:
+        with open("/var/lib/host-standard/status.json", encoding="utf-8") as file:
+            seen = json.load(file)
+        bad = [f"{c['id']} ({c['detail']})" for c in seen["checks"] if not c["ok"]]
+        print(f"host    {len(seen['checks']) - len(bad)} checks ok, {len(bad)} failed, {(int(time.time()) - seen['at']) // 60} min ago" + "".join(f"\n  FAIL {b}" for b in bad))
+    except FileNotFoundError:
+        print("host    not checked yet (runs every hour)")
+    for app in config()["apps"]:
+        if os.path.exists(f"{QUADLETS}/{app}.container"):
+            print(f"app     {app}: {run('systemctl', 'is-active', f'{app}.service').stdout.strip()} {image(app)}")
+        else:
+            print(f"app     {app}: not installed")
+    for job in waiting():
+        print(f"waiting {job['id']} {job['title']}")
+
+
+# -- jobs for the owner --
+def job(name: str) -> dict:
+    with open(f"{JOBS}/{name}.json", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def waiting() -> list[dict]:
+    """Oldest first. Scripts nobody approved in time are dropped here, so they can never run later."""
+    found = []
+    for name in sorted(os.listdir(JOBS)):
+        if name.endswith(".json"):
+            one = job(name[:-5])
+            if one["state"] == "waiting" and time.time() - one["at"] > LIFE:
+                settle(one, "expired")
+            if one["state"] == "waiting":
+                found.append(one)
+    return sorted(found, key=lambda one: one["at"])
+
+
+def settle(one: dict, state: str) -> None:
+    one["state"] = state
+    write(f"{JOBS}/{one['id']}.json", json.dumps(one))
+
+
+def propose(args: list[str]) -> None:
+    title = " ".join(args)
+    if not re.fullmatch(r"[ -~]{3,100}", title):
+        die("propose TITLE <script; the title is 3 to 100 plain ASCII characters")
+    data = sys.stdin.buffer.read(MAX_BYTES + 1)
+    if not data.strip():
+        die("no script on stdin")
+    if len(data) > MAX_BYTES:
+        die(f"over {MAX_BYTES} bytes: split it, a person reads this on a phone")
+    if bad := re.search(rb"[^\n\t -~]", data):
+        die(f"byte {bad.start()} is not plain ASCII; only printable characters, tab and newline")
+    if any(len(line) > MAX_LINE for line in data.split(b"\n")):
+        die(f"a line is over {MAX_LINE} characters")
+    if len(waiting()) >= MAX_WAITING:
+        die("too many scripts are waiting already")
+    now = int(time.time())
+    # The time is part of the hash, so the same script proposed again is a new job with its own approval.
+    code = hashlib.sha256(f"{now}\n{title}\n".encode() + data).hexdigest()
+    one = {"id": code[:12], "title": title, "at": now, "state": "waiting", "script": data.decode("ascii")}
+    settle(one, "waiting")
+    notify(f"📝 approve? `{title}` (code {code[:6]}, {len(data)} bytes, 30 minutes)")
+    print(f"{one['id']} waits for the owner's phone; then: result {one['id']}")
+
+
+def result(args: list[str]) -> None:
+    name = args[0] if args else ""
+    if not re.fullmatch(r"[0-9a-f]{12}", name) or not os.path.exists(f"{JOBS}/{name}.json"):
+        die("result ID")
+    waiting()
+    one = job(name)
+    print(f"{name} {one['state']}")
+    if os.path.exists(f"{JOBS}/{name}.out"):
+        with open(f"{JOBS}/{name}.out", encoding="utf-8", errors="replace") as file:
+            print(plain(file.read()[-200_000:]), end="")
+
+
+def execute(one: dict) -> None:
+    name = one["id"]
+    script = f"{JOBS}/{name}.sh"
+    settle(one, "running")
+    write(script, one["script"], 0o400)
+    # A unit of its own: it goes on when the phone loses its connection.
+    code = subprocess.run(
+        ["systemd-run", "-q", "--wait", "--collect", f"--unit=gate-{name}", "-p", "RuntimeMaxSec=3600",
+         "-p", f"StandardOutput=file:{JOBS}/{name}.out", "-p", "StandardError=inherit",
+         "sh", "-c", 'bash "$1"; code=$?; echo "$code" >"$2"; exit "$code"', "sh", script, f"{JOBS}/{name}.code"], check=False,
+    ).returncode
+    settle(one, "done" if code == 0 else f"failed ({code})")
+
+
+def late() -> None:
+    """A job whose watcher went away (lost phone, reboot) still gets its verdict."""
+    for name in os.listdir(JOBS):
+        if name.endswith(".json") and (one := job(name[:-5]))["state"] == "running":
+            if run("systemctl", "is-active", f"gate-{one['id']}").stdout.strip() in ("active", "activating"):
+                continue
+            try:
+                with open(f"{JOBS}/{one['id']}.code", encoding="utf-8") as file:
+                    code = file.read().strip()
+            except OSError:
+                code = "cut off"
+            settle(one, "done" if code == "0" else f"failed ({code})")
+
+
+def approve() -> None:
+    jobs = waiting()
+    if not jobs:
+        print("Nothing waits for you." + (" The agent's side is STOPPED (start opens it)." if os.path.exists(STOP) else ""))
+        return
+    for number, one in enumerate(jobs, 1):
+        code = one["id"][:6]
+        lines = one["script"].rstrip("\n").split("\n")
+        print(f"\n===== {number} of {len(jobs)}: {one['title']}\n===== {(int(time.time()) - one['at']) // 60} min ago, {len(lines)} lines, runs as root\n")
+        for at, line in enumerate(lines, 1):
+            print(f"{at:3} {line}")
+        if re.search(r"(curl|wget)[^\n]*\|", one["script"]):
+            print("\n!! It pipes a download onward: what runs is not all on this screen.")
+        print(f"\nType {code} to run it, n to refuse, Enter to leave it.")
+        try:
+            answer = input("> ").strip().lower()
+        except EOFError:
+            return
+        if answer == "n":
+            settle(one, "refused")
+            print("refused")
+        elif answer == code:
+            if one["id"] not in [w["id"] for w in waiting()]:
+                print("too late: it expired")
+                continue
+            notify(f"✅ approved: `{one['title']}`")
+            print("running...", flush=True)
+            execute(one)
+            with open(f"{JOBS}/{one['id']}.out", encoding="utf-8", errors="replace") as file:
+                print(plain(file.read()[-1500:]))
+            print(f"===== {one['state']}")
+            if one["state"] != "done":
+                notify(f"⚠️ approved script {one['state']}: `{one['title']}`")
+        else:
+            print("left waiting")
+
+
+def main() -> None:
+    os.umask(0o077)
+    side = sys.argv[1] if len(sys.argv) == 2 else ""
+    words = os.environ.get("SSH_ORIGINAL_COMMAND", "").split()
+    os.makedirs(JOBS, mode=0o700, exist_ok=True)
+    late()
+    if side == "approve":
+        if words == ["stop"]:
+            write(STOP, "")
+            notify("⛔ the agent's side is stopped")
+            print("The agent's key can do nothing now. Open it again with: start")
+        elif words == ["start"]:
+            if os.path.exists(STOP):
+                os.remove(STOP)
+            notify("▶️ the agent's side is open")
+            print("open")
+        elif words:
+            die("only: stop, start, or nothing to read what waits")
+        else:
+            approve()
+        return
+    if side != "agent":
+        die("agent or approve")
+    if os.path.exists(STOP):
+        die("stopped by the owner")
+    verbs = {"status": status, "logs": logs, "restart": restart_app, "deploy": deploy, "rollback": rollback, "propose": propose, "result": result}
+    if not words or words[0] not in verbs:
+        die("one of: " + ", ".join(verbs))
+    if words[0] in ("restart", "deploy", "rollback", "propose"):
+        # One change at a time; reading never waits.
+        lock = open(f"{STATE}/lock", "w", encoding="utf-8")  # noqa: SIM115 - held until exit
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    verbs[words[0]](words[1:])
+
+
+if __name__ == "__main__":
+    main()

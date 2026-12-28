@@ -319,7 +319,7 @@ describe("formatFindSkillTool", () => {
 		const claim = claimResult(state, r, false);
 		const text = formatFindSkillTool(r, claim);
 		expect(text).toContain("build-frontend");
-		expect(text).toContain('<rule name="svelte-effects">');
+		expect(text).toContain('<rule name="svelte-effects" path="/r/svelte-effects.md">');
 		expect(formatFindSkillTool(r, claimResult(state, r, false))).toContain("Nothing new");
 		expect(
 			formatFindSkillTool(result({ status: "skipped", reason: "ack" }), {
@@ -334,7 +334,9 @@ describe("transcript delivery", () => {
 	test("a turn message carries the claimed rules before the skill hints", () => {
 		const claim = claimResult(emptySkillState(), result(), false);
 		const text = formatTurnMessage(claim.skills, claim.rules) ?? "";
-		expect(text.indexOf('<rule name="svelte-effects" scope="global">')).toBeGreaterThanOrEqual(0);
+		expect(
+			text.indexOf('<rule name="svelte-effects" scope="global" path="/r/svelte-effects.md">'),
+		).toBeGreaterThanOrEqual(0);
 		expect(text.indexOf("- untrack")).toBeLessThan(text.indexOf("build-frontend"));
 		expect(formatTurnMessage([], [])).toBeUndefined();
 	});

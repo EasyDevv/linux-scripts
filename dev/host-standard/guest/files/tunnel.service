@@ -1,0 +1,35 @@
+[Unit]
+Description=Cloudflare Tunnel (the only way in for visitors)
+After=network-online.target host-firewall.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=cloudflared
+LoadCredential=token:/etc/host-standard/tunnel.token
+ExecStart=/usr/bin/cloudflared --no-autoupdate --metrics 127.0.0.1:20241 tunnel run --token-file ${CREDENTIALS_DIRECTORY}/token
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

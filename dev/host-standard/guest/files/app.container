@@ -1,0 +1,26 @@
+# Copy to /etc/containers/systemd/@APP@.container, set Image, then:
+#   systemctl daemon-reload && systemctl start @APP@
+# Cloudflare Tunnel origin: http://10.90.@N@.10:8080. Never add PublishPort.
+[Unit]
+Description=app @APP@
+
+[Container]
+Image=registry.example/@APP@@sha256:REPLACE
+Network=app-@APP@.network
+IP=10.90.@N@.10
+UserNS=auto
+ReadOnly=true
+Tmpfs=/tmp:rw,size=64m,mode=1777,nosuid,nodev
+DropCapability=all
+NoNewPrivileges=true
+PidsLimit=256
+LogDriver=journald
+# Secrets: podman secret create @APP@-env -   then   Secret=@APP@-env
+
+[Service]
+Restart=always
+MemoryMax=2G
+CPUQuota=200%
+
+[Install]
+WantedBy=multi-user.target

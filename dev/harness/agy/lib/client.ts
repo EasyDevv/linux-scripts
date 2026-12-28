@@ -7,7 +7,8 @@ import { decisionClient, healthy as daemonHealthy, type FindSkillRequest } from 
 export type { FindSkillResult, FoundRule, FoundSkill } from "../../core/decision-client.ts";
 
 /** Per-call budgets (ms). find_skill may hold the start of a turn (daemon design intent: about 3 s). */
-export const TIMEOUTS = { findSkill: 4_000, touch: 1_500, health: 500 };
+// findSkill 6_000: 판정 응답이 5.1초까지 걸린 사례가 있어 pi 클라이언트와 같은 대기 시간을 쓴다(261227).
+export const TIMEOUTS = { findSkill: 6_000, touch: 1_500, health: 500 };
 
 const client = decisionClient("agy");
 

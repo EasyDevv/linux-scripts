@@ -42,7 +42,7 @@ write x.md ──► tool_result ──► find_skill(paths=[x.md], prompt="")
 | `features/find-skill.test.ts` | 짝 스킬 힌트 테스트, 기존 터치 테스트 기대값 |
 | `~/.pi/agent/extensions/decision/{skills,index}.ts` | `formatTouchMessage` (rule → skill 힌트) |
 | `~/.agents/plugins/decision/hooks/{decision,register}.ts` | `assembleTouch`가 skill 힌트와 `skillNames` 보고; 0.3.1 |
-| `~/.agents/skills/learn/references/routing.md` | 짝 skill 지정 방법, 전 홈 깨진 링크 점검 |
+| `~/.agents/skills-routed/agent-meta/learn/references/routing.md` | 짝 skill 지정 방법, 전 홈 깨진 링크 점검 |
 
 같은 작업에서 깨진 링크 정리: orchestration 5, find-skills 3, copilot gstack 4, llm-docs instructions 4, `~/chat` 3개 스킬 → `.agents/skills-routed`, `~/chat/.claude/rules` → `../.agents/rules`.
 

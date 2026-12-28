@@ -1,0 +1,30 @@
+#!/bin/sh
+# The Chrome of every `Bun.WebView`, in every project: `BUN_CHROME_PATH` points here (`~/.config/fish/conf.d/bun-chrome.fish`).
+# Bun makes a new profile per run (50-220 MB in /tmp, which is RAM) and never deletes it, not even after `close()`.
+# This deletes it once Chrome has ended, however it ended: a crash, `process.exit`, SIGKILL.
+# What a power cut or a killed watcher leaves is for `~/.config/user-tmpfiles.d/tmp-space.conf`.
+for chrome in /usr/bin/google-chrome-stable /usr/bin/chromium; do
+	[ -x "$chrome" ] && break
+done
+
+profile=
+for arg in "$@"; do
+	case $arg in
+	--user-data-dir=*) profile=${arg#--user-data-dir=} ;;
+	esac
+done
+
+# Only a profile Bun made itself; one that a script names (`dataStore`) is kept.
+case ${profile##*/} in
+.*.bun-chrome)
+	# `exec` below keeps this pid. The watcher must not hold Chrome's debugging pipe (3, 4) or the caller's output open.
+	setsid sh -c '
+		tail --pid="$1" -f /dev/null
+		for _ in 1 2 3 4 5; do
+			rm -rf -- "$2" && [ ! -e "$2" ] && exit
+			sleep 1
+		done
+	' bun-chrome-cleanup "$$" "$profile" </dev/null >/dev/null 2>&1 3>&- 4>&- &
+	;;
+esac
+exec "$chrome" "$@"

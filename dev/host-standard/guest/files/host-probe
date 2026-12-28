@@ -1,0 +1,17 @@
+#!/bin/sh
+# The only thing the dashboard's `probe` key can run. Fixed output, no input.
+echo '##df'
+df -B1 --output=source,fstype,size,used,avail,pcent,target -x tmpfs -x devtmpfs -x overlay -x efivarfs 2>/dev/null
+echo '##host'
+nproc
+cat /proc/uptime
+u=$(systemctl list-units --type=service --state=running,failed --no-legend --plain --no-pager | awk '{print $1}')
+show() { [ -n "$u" ] && systemctl show $u --no-pager -p "$1"; }
+echo '##svc'
+show Id,ActiveState,SubState,Description,MemoryCurrent,CPUUsageNSec,ActiveEnterTimestampMonotonic,UnitFileState
+sleep 1
+echo '##cpu'
+show Id,CPUUsageNSec
+echo '##security'
+cat /var/lib/host-standard/status.json 2>/dev/null
+true

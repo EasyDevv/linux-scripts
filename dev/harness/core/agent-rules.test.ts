@@ -148,7 +148,11 @@ test("conditional paths stays out of the system prompt until a matching file is 
 		const matched = matchDeferredRules(files, "src/lib/Widget.svelte", cwd);
 		assert.equal(matched.length, 1);
 		assert.equal(matched[0]?.relativePath, "frontend.md");
-		assert.match(formatMatchedRules(matched), /# Frontend/);
+		assert.match(
+			formatMatchedRules(matched),
+			/<rule path="\.agents\/rules\/frontend\.md">\n# Frontend\n- Minimize text\.\n<\/rule>$/,
+		);
+		assert.equal(formatMatchedRules([]), "");
 		assert.equal(matchDeferredRules(files, "src/lib/util.ts", cwd).length, 0);
 	} finally {
 		rmSync(root, { recursive: true, force: true });

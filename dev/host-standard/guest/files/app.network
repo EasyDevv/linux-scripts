@@ -1,0 +1,10 @@
+# host-standard: one bridge per app. No route to other apps, the tailnet or private ranges (firewall.nft).
+[Network]
+NetworkName=app-@APP@
+# Podman 5.4 (Debian 13) has no InterfaceName= key yet.
+PodmanArgs=--interface-name=app-@APP@
+Subnet=10.90.@N@.0/24
+Gateway=10.90.@N@.1
+
+[Install]
+WantedBy=multi-user.target

@@ -434,7 +434,9 @@ export function formatRules(
 	const hints = rules.filter((rule) => rule.body.trim() === "");
 	return [
 		...(whole.length > 0 ? [lead] : []),
-		...whole.map((rule) => `<rule name="${rule.name}" scope="${rule.scope}">\n${rule.body}\n</rule>`),
+		...whole.map(
+			(rule) => `<rule name="${rule.name}" scope="${rule.scope}" path="${rule.path}">\n${rule.body}\n</rule>`,
+		),
 		...(hints.length > 0
 			? [
 					"Likely relevant rules (fallback: decision was unavailable; hints only):",
@@ -505,7 +507,7 @@ export function formatFindSkillTool(result: FindSkillResult, claim: SkillClaim):
 	const whole = claim.rules.filter((rule) => rule.body.trim() !== "");
 	if (whole.length > 0) {
 		lines.push("", "Rules (follow them from now on):");
-		for (const rule of whole) lines.push(`<rule name="${rule.name}">`, rule.body, "</rule>");
+		for (const rule of whole) lines.push(`<rule name="${rule.name}" path="${rule.path}">`, rule.body, "</rule>");
 	}
 	const ruleHints = claim.rules.filter((rule) => rule.body.trim() === "");
 	if (ruleHints.length > 0) {

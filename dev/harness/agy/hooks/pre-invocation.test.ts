@@ -97,7 +97,9 @@ describe("pre-invocation", () => {
 		const out = await handlePreInvocation(makeInput());
 		expect(Object.keys(out)).toEqual(["injectSteps"]);
 		expect(out.injectSteps).toHaveLength(3);
-		expect(out.injectSteps![0]!.systemMessage.systemMessage).toContain('<rule name="testing-rule" scope="global">');
+		expect(out.injectSteps![0]!.systemMessage.systemMessage).toContain(
+			'<rule name="testing-rule" scope="global" path="/rules/testing-rule.md">',
+		);
 		expect(out.injectSteps![0]!.systemMessage.systemMessage).toContain("Run targeted tests first.");
 		expect(out.injectSteps![0]!.systemMessage.systemMessage).toContain("Skill body content");
 		expect(out.injectSteps![1]!.systemMessage.systemMessage).toBe("Queued touch note");

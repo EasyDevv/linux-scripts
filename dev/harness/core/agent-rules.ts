@@ -269,8 +269,17 @@ export function formatRulesPrompt(files: ListedFile[]): string {
 	return formatRuleGroups(files.filter((file) => file.always !== false));
 }
 
+/**
+ * Rules that go with a file a tool just touched, as an appendix to that tool's result. Text inside a tool
+ * result has no visible sender, so it names the file each rule was read from and the model can check it.
+ */
 export function formatMatchedRules(files: ListedFile[]): string {
-	return formatRuleGroups(files);
+	const rules = files.map((file) => ({ label: file.label, body: readRuleBody(file.path) })).filter((rule) => rule.body);
+	if (rules.length === 0) return "";
+	return [
+		"Standing rules for this file, attached by the harness from the rule files named below (follow them from now on):",
+		...rules.map((rule) => `<rule path="${rule.label}">\n${rule.body}\n</rule>`),
+	].join("\n");
 }
 
 export function globMatchesPath(relativePath: string, pattern: string): boolean {

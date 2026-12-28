@@ -100,7 +100,7 @@ export function words(unit: string): string[] {
 }
 
 /** The words after wrapper prefixes, env assignments, and a leading path on the program name. */
-function program(all: string[]): string[] {
+export function program(all: string[]): string[] {
 	let rest = all;
 	for (;;) {
 		const head = rest[0];
