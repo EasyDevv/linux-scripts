@@ -6,8 +6,8 @@
  * namespace where those folders are read-only (`bwrap --ro-bind`, as Codex and Claude Code do on Linux), and
  * `protectedNote` names them in the prompt so nothing is planned inside them.
  *
- * A guard against mistakes, not a security boundary: a command that needs the real user id (`sudo`, `ssh`, a
- * git remote) cannot run in a user namespace and runs outside it, behind the text gate only.
+ * A guard against mistakes, not a security boundary: a command that needs the real user id (`sudo`, `ssh`,
+ * `podman`, a git remote) cannot run in a user namespace and runs outside it, behind the text gate only.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -62,9 +62,9 @@ export function protectedDirs(cwd: string, denied: (absolute: string) => boolean
 }
 
 const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
-/** Commands that need the real user id or its keys: a user namespace breaks `sudo` and `ssh`. */
+/** Commands that need the real user id or its keys: a user namespace breaks `sudo`, `ssh` and rootless `podman`. */
 const OUTSIDE =
-	/(?:^|[\s;&|(`'"/])(?:sudo|doas|pkexec|ssh|scp|sftp|rsync|bwrap|git\s+(?:-C\s+\S+\s+)?(?:push|pull|fetch|clone|ls-remote|submodule))(?=$|[\s;&|)`'"])/;
+	/(?:^|[\s;&|(`'"/])(?:sudo|doas|pkexec|ssh|scp|sftp|rsync|bwrap|podman|buildah|distrobox|git\s+(?:-C\s+\S+\s+)?(?:push|pull|fetch|clone|ls-remote|submodule))(?=$|[\s;&|)`'"])/;
 
 let usable: boolean | undefined;
 function hasBwrap(): boolean {
@@ -101,9 +101,13 @@ export function protectedNote(cwd: string, { dirs, grants }: Protection, inThrea
 const EROFS = /Read-only file system|EROFS/;
 /** sudo called from inside a script: the mount namespace strips setuid, and the command text did not show it. */
 const NO_SUDO = /sudo:.*(?:no new privileges|must be owned by uid 0)/;
+/** Rootless podman called from inside a script: it cannot map its user ids in a nested namespace. */
+const NO_PODMAN = /new[ug]idmap.*(?:Could not set caps|Operation not permitted)/;
 /** Why a command failed, when it ran into one of the folders or into the namespace itself. */
 export function readOnlyHint(output: string, cwd: string, protection: Protection, inThread: boolean): string {
 	if (NO_SUDO.test(output))
 		return "A script called sudo inside the read-only sandbox. Run its sudo command directly (`sudo …`): it then runs outside, and the person is asked for the password in the dashboard.";
+	if (NO_PODMAN.test(output))
+		return "A script called podman inside the read-only sandbox, where it cannot map user ids. Run its podman command directly (`podman …`): it then runs outside. `podman system migrate` or a reboot does not help.";
 	return EROFS.test(output) ? protectedNote(cwd, protection, inThread) : "";
 }

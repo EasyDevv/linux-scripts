@@ -85,10 +85,10 @@ describe("quote_glob", () => {
 });
 
 describe("rm_trash", () => {
-	const pi = (command: string, cwd = "/home/user/dev/app") => guardCall(command, HOME, { harness: "pi", cwd });
+	const agy = (command: string, cwd = "/home/user/dev/app") => guardCall(command, HOME, { harness: "agy", cwd });
 
 	test("rm becomes trash-put, flags kept, every rm in the line", () => {
-		const r = pi("rm -rf data/signal/shock build && ls; rm -f a.json 2>/dev/null");
+		const r = agy("rm -rf data/signal/shock build && ls; rm -f a.json 2>/dev/null");
 		expect(r.action).toBe("rewrite");
 		expect(r.rules).toEqual(["rm_trash"]);
 		expect(r.args?.command).toBe("trash-put -rf data/signal/shock build && ls; trash-put -f a.json 2>/dev/null");
@@ -97,12 +97,13 @@ describe("rm_trash", () => {
 	});
 
 	test("a ~ path is home, not relative to a /tmp cwd (agy session in /tmp)", () => {
-		expect(pi("rm ~/scratch/junk.txt", "/tmp/probe").args?.command).toBe("trash-put ~/scratch/junk.txt");
-		expect(pi("rm junk.txt", "/tmp/probe").action).toBe("none");
+		expect(agy("rm ~/scratch/junk.txt", "/tmp/probe").args?.command).toBe("trash-put ~/scratch/junk.txt");
+		expect(agy("rm junk.txt", "/tmp/probe").action).toBe("none");
 	});
 
-	test("Claude Code (zshenv function), /tmp only, unknown flags, sudo, command rm, \\rm, git rm stay", () => {
-		expect(guardCall("rm -rf build", HOME, { harness: "claude", cwd: "/home/user/x" }).action).toBe("none");
+	test("Claude Code and pi (their own rm), /tmp only, unknown flags, sudo, command rm, \\rm, git rm stay", () => {
+		for (const harness of ["claude", "pi"])
+			expect(guardCall("rm -rf build", HOME, { harness, cwd: "/home/user/x" }).action).toBe("none");
 		for (const c of [
 			"rm -rf /tmp/claude-1000/x/scratchpad/out",
 			"rm --preserve-root -rf build",
@@ -114,9 +115,9 @@ describe("rm_trash", () => {
 			"find . -name x -exec rm {} +",
 			"rm",
 		])
-			expect(pi(c).action).toBe("none");
-		expect(pi("rm -rf out", "/tmp/claude-1000/s").action).toBe("none");
-		expect(pi("rm -rf out /home/user/keep", "/tmp/claude-1000/s").args?.command).toBe(
+			expect(agy(c).action).toBe("none");
+		expect(agy("rm -rf out", "/tmp/claude-1000/s").action).toBe("none");
+		expect(agy("rm -rf out /home/user/keep", "/tmp/claude-1000/s").args?.command).toBe(
 			"trash-put -rf out /home/user/keep",
 		);
 	});
@@ -294,7 +295,7 @@ test("tools without a rule are skipped, not denied", () => {
 });
 
 describe("agy", () => {
-	test("rm_trash and quote_glob apply to agy run_command like pi bash", () => {
+	test("quote_glob applies to agy run_command like pi bash, rm_trash to agy alone", () => {
 		expect(guardCall("rm -rf build", HOME, { harness: "agy", cwd: HOME }).rules).toContain("rm_trash");
 		expect(guardCall("find . -name *.ts", HOME, { harness: "agy" }).rules).toContain("quote_glob");
 	});

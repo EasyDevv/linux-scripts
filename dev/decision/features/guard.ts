@@ -12,7 +12,7 @@
  *   glued to an option (`--include=*.ts`) matches no file and passes through as typed: pi runs bash,
  *   and Claude Code's zsh sets `no_nomatch` (~/.zshenv), so it is left alone. Rewriting it cost a
  *   re-issued call each time under Claude auto mode (57 of 83 rewrites, week to 261121).
- * - `rm_trash` (pi only): `rm` becomes `trash-put` (trash-cli), so a deletion can be restored with
+ * - `rm_trash` (agy only: pi has `~/.pi/agent/bin/rm`, and agy has no PATH of its own): `rm` becomes `trash-put` (trash-cli), so a deletion can be restored with
  *   `trash-restore`; paths all under /tmp, flags trash-put lacks, and `command rm`/`\rm` stay `rm`.
  *   Claude Code gets the same from an `rm` function in ~/.zshenv: there a hook rewrite is not covered
  *   by the auto mode review, so a rewritten Bash call has to be sent again and a rewritten REPL call
@@ -453,8 +453,8 @@ export function guardCall(command: string, home = homedir(), ctx: CallContext = 
 		notes.push(`quoted ${quoted} so the program, not the shell, expands the pattern`);
 		shown.push(`quoted ${quoted}`);
 	}
-	// Claude Code: the ~/.zshenv `rm` function trashes instead (see the header).
-	const rt = ctx.harness === "claude" || !hasTrashPut() ? [] : rmTrash(groups, ctx.cwd);
+	// pi: `~/.pi/agent/bin/rm` on its PATH; Claude Code: the `rm` function in ~/.zshenv (see the header).
+	const rt = ctx.harness !== "agy" || !hasTrashPut() ? [] : rmTrash(groups, ctx.cwd);
 	if (rt.length > 0) {
 		rules.push("rm_trash");
 		splices.push(...rt);

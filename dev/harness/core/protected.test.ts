@@ -56,8 +56,21 @@ test("a path the person opened is writable, its neighbours are not", () => {
 
 test("what a user namespace breaks runs outside it", () => {
 	const closed = { dirs: [locked], grants: [] };
-	for (const command of ["sudo id", "cd x && git push", "ssh host ls", "git -C a fetch"])
+	for (const command of [
+		"sudo id",
+		"cd x && git push",
+		"ssh host ls",
+		"git -C a fetch",
+		"podman run --rm x",
+		"a && podman ps",
+	])
 		expect(sandboxed(command, closed)).toBe(command);
-	for (const command of ["git status", "echo pseudo", "rg ssh-key", "cat .ssh-notes"])
+	for (const command of ["git status", "echo pseudo", "rg ssh-key", "cat .ssh-notes", "ls podman-files"])
 		expect(sandboxed(command, closed)).toStartWith("exec bwrap");
+});
+
+test("podman failing inside a script says to run it directly", () => {
+	const closed = { dirs: [locked], grants: [] };
+	const output = 'level=error msg="running `/usr/bin/newuidmap 1 0 1000 1`: newuidmap: Could not set caps"';
+	expect(readOnlyHint(output, repo, closed, true)).toContain("Run its podman command directly");
 });

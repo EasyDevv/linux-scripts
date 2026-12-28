@@ -198,8 +198,8 @@ and eval cases) were retired on 261220 (user-confirmed, dashboard plan
 - Rules: `pkill_self` (`pkill -f` without `-A` matches its own shell → add `-A`), `quote_glob` (a
   glob meant for the program as its own word, after `-name`/`-path`/`--glob`/`-g`/`--include`, is
   single-quoted; a glob glued to an option, `--include=*.ts`, matches no file and passes as typed: pi
-  runs bash and Claude Code's zsh sets `no_nomatch` in `~/.zshenv`), `rm_trash` (not under
-  `harness: claude`: `rm` with only flags trash-put takes, `-rRfidv`/`--recursive|force|dir|verbose|interactive`,
+  runs bash and Claude Code's zsh sets `no_nomatch` in `~/.zshenv`), `rm_trash` (`harness: agy` only since 261229: pi
+  has the wrapper `~/.pi/agent/bin/rm` first on its bash PATH, Claude Code a function in `~/.zshenv`: `rm` with only flags trash-put takes, `-rRfidv`/`--recursive|force|dir|verbose|interactive`,
   and a path not under `/tmp` → the command word becomes `trash-put`; `sudo`/`command`/`exec rm`, `\rm`,
   `git rm`, `find -exec rm` stay. Claude Code gets it from an `rm` function in `~/.zshenv`, because a hook
   rewrite is not covered by the auto mode review: a rewritten Bash call must be sent again, a rewritten
