@@ -5,6 +5,7 @@
 	"admin_keys": ["~/.ssh/example_vps_agent.pub"],
 	"probe_key": "~/.ssh/example_probe.pub",
 	"agent_key": "~/.ssh/example_vps_agent",
+	"page": {"host": "example.your-tailnet.ts.net", "phone": ["100.64.0.7", "fd7a:115c:a1e0::7"]},
 	"approver_keys": ["ecdsa-sha2-nistp256 AAAA_THE_PHONE_KEY phone"],
 	"images": { "global": "ghcr.io/example/global" },
 	"apps": ["global", "kr"],

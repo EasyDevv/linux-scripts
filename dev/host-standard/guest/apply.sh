@@ -81,7 +81,8 @@ step ssh
 # An open `maintain` window is this very connection: keep its line, sshd drops it by itself when it expires.
 grep '^expiry-time=' "/etc/ssh/authorized_keys.d/$ADMIN_USER" 2>/dev/null >>"$here/keys/admin" || true
 put 0644 "$here/keys/admin" "/etc/ssh/authorized_keys.d/$ADMIN_USER"
-if [[ -s $here/keys/agent && -s $here/keys/approver ]]; then
+# The gate needs a way for the owner to approve: a phone's SSH key, the page, or both.
+if [[ -s $here/keys/agent && -s $here/gate.json ]]; then
 	put 0755 "$here/files/host-gate" /usr/local/sbin/host-gate
 	put 0644 "$here/gate.json" /etc/host-standard/gate.json
 	install -d -m 0700 /var/lib/host-gate
@@ -94,10 +95,14 @@ if [[ -s $here/keys/agent && -s $here/keys/approver ]]; then
 	put 0440 "$here/gate.sudoers" /etc/sudoers.d/91-host-gate
 	for user in agent approver; do
 		id $user >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/$user --shell /bin/sh $user
-		put 0644 "$here/keys/$user" /etc/ssh/authorized_keys.d/$user
+		if [[ -s $here/keys/$user ]]; then
+			put 0644 "$here/keys/$user" /etc/ssh/authorized_keys.d/$user
+		else
+			rm -f /etc/ssh/authorized_keys.d/$user
+		fi
 	done
 else
-	rm -f /etc/ssh/authorized_keys.d/agent /etc/ssh/authorized_keys.d/approver /etc/sudoers.d/91-host-gate
+	rm -f /etc/ssh/authorized_keys.d/agent /etc/ssh/authorized_keys.d/approver /etc/sudoers.d/91-host-gate /etc/host-standard/gate.json
 fi
 if [[ -s $here/keys/probe ]]; then put 0644 "$here/keys/probe" /etc/ssh/authorized_keys.d/probe; fi
 # sshd keeps the first value it reads, so this file sorts before 50-cloud-init.conf.
@@ -166,6 +171,28 @@ if [[ -s $here/secrets/tunnel.token ]]; then
 	systemctl daemon-reload
 	systemctl enable -q host-tunnel
 	systemctl restart host-tunnel
+fi
+
+step page
+if [[ -s $here/gate.json ]] && grep -q '"page"' "$here/gate.json"; then
+	id approvepage >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin approvepage
+	put 0755 "$here/files/host-approve" /usr/local/sbin/host-approve
+	for f in index.html page.js page.css; do put 0644 "$here/files/approve/$f" "/usr/local/share/host-approve/$f"; done
+	for u in host-approve.service host-approve-gate.socket host-approve-gate@.service; do put 0644 "$here/files/$u" "/etc/systemd/system/$u"; done
+	systemctl daemon-reload
+	systemctl enable -q host-approve-gate.socket host-approve
+	systemctl restart host-approve-gate.socket host-approve
+	# HTTPS on the tailnet only; `tailscale funnel` would open it to the internet, and host-verify fails on that.
+	if tailscale status >/dev/null 2>&1; then
+		timeout 60 tailscale serve --bg --https=443 http://127.0.0.1:8470 >/dev/null
+	else
+		echo "the approval page opens after: join, then apply again"
+	fi
+elif [[ -e /etc/systemd/system/host-approve.service ]]; then
+	tailscale serve reset || true
+	systemctl disable -q --now host-approve host-approve-gate.socket
+	rm -f /etc/systemd/system/host-approve{.service,-gate.socket,-gate@.service} /usr/local/sbin/host-approve /usr/local/share/host-approve/*
+	systemctl daemon-reload
 fi
 
 step updates

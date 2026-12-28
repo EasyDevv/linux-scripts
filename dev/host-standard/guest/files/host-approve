@@ -1,0 +1,104 @@
+#!/usr/bin/python3 -I
+"""The page where the owner's phone approves scripts. It has no rights of its own: it shows what `host-gate web` says and
+hands back what the phone signed; the gate checks the signature.
+
+`tailscale serve` brings the phone here over HTTPS and writes the caller's tailnet address into X-Forwarded-For, over
+anything the caller sent. Every other device, the PC included, gets 403.
+"""
+import http.server
+import json
+import os
+import socket
+import sys
+
+FILES = "/usr/local/share/host-approve"
+GATE = "/run/host-approve/gate.sock"
+TYPES = {"index.html": "text/html; charset=utf-8", "page.js": "text/javascript; charset=utf-8", "page.css": "text/css; charset=utf-8"}
+WORDS = {"list", "ask", "key", "approve", "refuse"}
+MAX_BODY = 16384
+with open("/etc/host-standard/gate.json", encoding="utf-8") as config:
+    PAGE = json.load(config)["page"]
+
+
+def gate(ask: dict) -> bytes:
+    with socket.socket(socket.AF_UNIX) as link:
+        link.settimeout(60)
+        link.connect(GATE)
+        link.sendall(json.dumps(ask).encode() + b"\n")
+        answer = b""
+        while part := link.recv(65536):
+            answer += part
+    json.loads(answer)
+    return answer
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    server_version, sys_version = "host-approve", ""
+    timeout = 10
+
+    def reply(self, status: int, body: bytes, kind: str = "text/plain; charset=utf-8") -> None:
+        self.send_response(status)
+        for name, value in {
+            "Content-Type": kind,
+            "Content-Length": str(len(body)),
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        }.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def allowed(self) -> bool:
+        who = self.headers.get_all("X-Forwarded-For") or []
+        if len(who) == 1 and who[0] in PAGE["phone"] and self.headers.get_all("Host") == [PAGE["host"]]:
+            return True
+        self.reply(403, b"This page opens on the owner's phone only.\n")
+        return False
+
+    def do_GET(self) -> None:
+        if not self.allowed():
+            return
+        name = self.path.split("?")[0].removeprefix("/") or "index.html"
+        if name not in TYPES:
+            self.reply(404, b"not here\n")
+            return
+        with open(os.path.join(FILES, name), "rb") as file:
+            self.reply(200, file.read(), TYPES[name])
+
+    def do_POST(self) -> None:
+        if not self.allowed():
+            return
+        size = self.headers.get("Content-Length") or ""
+        if self.headers.get("Origin") != f"https://{PAGE['host']}" or not size.isdecimal() or int(size) > MAX_BODY:
+            self.reply(400, b"bad request\n")
+            return
+        word = self.path.removeprefix("/api/")
+        try:
+            ask = json.loads(self.rfile.read(int(size)))
+        except ValueError:
+            ask = None
+        if word not in WORDS or not isinstance(ask, dict):
+            self.reply(400, b"bad request\n")
+            return
+        try:
+            self.reply(200, gate({**ask, "do": word}), "application/json")
+        except (OSError, ValueError) as why:
+            print(repr(why), file=sys.stderr)
+            self.reply(502, b"the gate does not answer\n")
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64
+
+
+if __name__ == "__main__":
+    Server(("127.0.0.1", 8470), Page).serve_forever()

@@ -57,6 +57,7 @@ def main() -> int:
         check(f"ssh {key}", f"\n{key} {value}\n" in f"\n{sshd}", f"want {value}")
     rights = run("sudo", "-l", "-U", env["ADMIN_USER"])
     check("sudo asks", "(ALL : ALL) ALL" in rights and "NOPASSWD" not in rights, "NOPASSWD is back, or sudo is broken")
+    gate = json.load(open("/etc/host-standard/gate.json", encoding="utf-8")) if os.path.exists("/etc/host-standard/gate.json") else {}
     if os.path.exists("/etc/ssh/authorized_keys.d/agent"):
         for user, side in {"agent": "agent", "approver": "approve"}.items():
             allowed = re.findall(r"^\s+\((.*)$", run("sudo", "-l", "-U", user), re.M)
@@ -78,6 +79,12 @@ def main() -> int:
     check("no other listener", not extra, ", ".join(extra))
 
     check("tailscale", active("tailscaled") and '"BackendState": "Running"' in run("tailscale", "status", "--json"), "not connected")
+    served = json.loads(run("tailscale", "serve", "status", "--json") or "null") or {}
+    want_served = {}
+    if page := gate.get("page"):
+        want_served = {"TCP": {"443": {"HTTPS": True}}, "Web": {f"{page['host']}:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8470"}}}}}
+        check("approval page", active("host-approve") and active("host-approve-gate.socket"), "not running")
+    check("tailnet-pages", served == want_served, "tailscale serves something else, or the approval page is not on")
     if os.path.exists("/etc/host-standard/tunnel.token"):
         ready = '"readyConnections":' in (state := run("curl", "-s", "-m5", "http://127.0.0.1:20241/ready")) and '"readyConnections":0' not in state
         check("tunnel", active("host-tunnel") and ready, "not connected to Cloudflare")

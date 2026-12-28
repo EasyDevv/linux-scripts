@@ -1,0 +1,11 @@
+[Unit]
+Description=One question from the approval page
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/local/sbin/host-gate web
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=60
+RuntimeMaxSec=60

@@ -1,0 +1,12 @@
+[Unit]
+Description=The approval page's only way to the gate
+
+[Socket]
+ListenStream=/run/host-approve/gate.sock
+SocketUser=approvepage
+SocketMode=0600
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target

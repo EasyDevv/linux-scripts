@@ -37,12 +37,21 @@ Do not add NOPASSWD on the VM: `verify` fails on it, and a leaked key alone woul
 
 ## The gate: a phone approves root
 
-With `agent_key` and `approver_keys` in the profile, `apply` adds two accounts whose keys can run one program each (`guest/files/host-gate`; the VM enforces it, not this PC):
+With `agent_key` and `approver_keys`, `page`, or both in the profile, `apply` adds two accounts whose keys can run one program each (`guest/files/host-gate`; the VM enforces it, not this PC):
 
 | Key | Can do |
 | --- | --- |
 | `agent` (this PC, no prompt) | `host-standard NAME gate status`, `logs APP`, `restart APP`, `deploy APP IMAGE@sha256:…`, `rollback APP`, `propose TITLE <script`, `result ID` |
-| `approver` (the owner's phone) | `ssh approver@HOST`: reads each proposed script and types its code to run it once as root. `ssh approver@HOST stop` shuts the agent out, `start` lets it back in |
+| `approver` (the owner's phone) | `ssh approver@HOST`: reads each proposed script and types its code to run it once as root. `ssh approver@HOST stop` shuts the agent and the page out, `start` lets them back in; `passkey` prints a one-time code for the page |
+
+`page` (`{"host": "NAME.TAILNET.ts.net", "phone": ["the phone's tailnet addresses, IPv4 and IPv6"]}`) adds the approval page:
+
+- The VM serves it itself (`guest/files/host-approve`, through `tailscale serve`), because a page from the PC could show one script and get another one signed. Only the phone's addresses may open it; the PC gets 403.
+- The process behind it has no rights. A script runs when `host-gate web` has checked a WebAuthn signature: this question, this page, a fingerprint, the enrolled key.
+- Set the key once: `host-standard NAME passkey` (while the PC still has root) or `ssh approver@HOST passkey`, then enter the code on the page within 10 minutes. A key that syncs to other devices is refused.
+- `gate propose` also leaves a note under `~/.local/state/host-standard/waiting/`, which the dashboard shows with a link to the page.
+
+Rules for both ways:
 
 - `images.APP` names the only place `deploy APP` may pull from.
 - A proposed script is plain ASCII, at most 8 KB, and expires after 30 minutes.
@@ -57,4 +66,4 @@ From this PC, `host-standard NAME console` types the login and prints the consol
 
 ## Tests
 
-`tests/vm.py` runs the whole path in a clean QEMU VM (needs KVM, xorriso, and the Debian 13 genericcloud image in `~/.cache/host-standard/`). `--keep` leaves the VM up.
+`tests/vm.py` runs the whole path in a clean QEMU VM, the approval page in a real Chrome included (needs KVM, xorriso, bun, google-chrome-stable, and the Debian 13 genericcloud image in `~/.cache/host-standard/`). `--keep` leaves the VM up.

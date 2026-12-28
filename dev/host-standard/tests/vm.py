@@ -2,7 +2,8 @@
 """End-to-end proof in a clean Debian 13 VM (QEMU, no model, no cloud). Needs KVM and xorriso.
 
 The VM has two network cards: the first is "the internet", the second is renamed tailscale0 and stands in for
-the tailnet. tailscaled itself is masked, so the checks `tailscale` and `alerts` are expected to fail here.
+the tailnet. tailscaled itself is masked, so `tailscale`, `tailnet-pages` and `alerts` are expected to fail here.
+SHOTS=DIR keeps screenshots of the approval page.
 """
 
 import json
@@ -16,9 +17,12 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from page import HOST, PHONE, page_checks
+
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE = Path.home() / ".cache/host-standard/debian-13-genericcloud-amd64.qcow2"
-EXPECTED = {"tailscale", "alerts"}
+EXPECTED = {"tailscale", "tailnet-pages", "alerts"}
 keep = "--keep" in sys.argv
 work = Path(tempfile.mkdtemp(prefix="host-standard-vm."))
 failures: list[str] = []
@@ -71,7 +75,7 @@ class Serial:
         self.sock.sendall(text.encode() + b"\n")
 
 
-def gate_checks(host, config: Path, tail: int) -> None:
+def gate_checks(host, config: Path, tail: int, web: int) -> None:
     """The agent's key does daily work only; root needs the phone's key and the code on its screen."""
 
     def login(user: str, *words: str, text: str = "", tty: bool = False, key: str = "") -> str:
@@ -189,7 +193,7 @@ def gate_checks(host, config: Path, tail: int) -> None:
         "refused" in agent(f"result {name}") and "no" in host.root("test -e /root/refused && echo yes || echo no"),
     )
     name = agent("propose too old", "touch /root/old\n")[:12]
-    host.root(f'sed -i \'s/"at": [0-9]*/"at": 1000/\' /var/lib/host-gate/jobs/{name}.json')
+    host.root(f'sed -i \'s/"at": [0-9]*/"at": {int(time.time()) - 1801}/\' /var/lib/host-gate/jobs/{name}.json')
     expect("an old script expires", "Nothing waits" in phone(name[:6] + "\n") and "expired" in agent(f"result {name}"))
 
     # Deploy: install the app through an approved script, as in real life, then change its image without one.
@@ -226,6 +230,8 @@ def gate_checks(host, config: Path, tail: int) -> None:
     host.root(
         "rm /etc/containers/systemd/global.container; systemctl daemon-reload; podman rm -ft0 systemd-global global 2>/dev/null; true"
     )
+
+    page_checks(host, expect, agent, lambda *words: login("approver", *words), web, work)
 
     login("approver", "stop")
     expect("the phone can shut the agent out", "stopped by the owner" in agent("status"))
@@ -296,7 +302,7 @@ def main() -> None:
         *(str(work / n) for n in ("meta-data", "user-data", "network-config")),
     )
     sh("qemu-img", "create", "-q", "-f", "qcow2", "-b", str(IMAGE), "-F", "qcow2", str(work / "disk.qcow2"), "20G")
-    pub, tail = port(), port()
+    pub, tail, web = port(), port(), port()
     vm = subprocess.Popen(
         [
             "qemu-system-x86_64",
@@ -318,7 +324,7 @@ def main() -> None:
             "-device",
             "virtio-net-pci,netdev=a,mac=52:54:00:00:00:01",
             "-netdev",
-            f"user,id=b,net=10.200.2.0/24,restrict=on,hostfwd=tcp:127.0.0.1:{tail}-:22",
+            f"user,id=b,net=10.200.2.0/24,restrict=on,hostfwd=tcp:127.0.0.1:{tail}-:22,hostfwd=tcp:127.0.0.1:{web}-:8471",
             "-device",
             "virtio-net-pci,netdev=b,mac=52:54:00:00:00:02",
             "-serial",
@@ -345,6 +351,7 @@ def main() -> None:
                 "apps": ["global", "kr"],
                 "agent_key": str(work / "agent"),
                 "approver_keys": [(work / "phone.pub").read_text()],
+                "page": {"host": HOST, "phone": [PHONE]},
                 "images": {"global": "docker.io/library/busybox"},
                 "timezone": "Asia/Seoul",
                 "reboot_time": "04:30",
@@ -457,7 +464,7 @@ def main() -> None:
         )
         (ROOT / "tests/probe.txt").write_text(probe.stdout) if "--fixture" in sys.argv else None
 
-        gate_checks(host, config, tail)
+        gate_checks(host, config, tail, web)
 
         host.reboot()
         out = host.root("/usr/local/sbin/host-verify || true")
@@ -465,7 +472,7 @@ def main() -> None:
         bad = {line.split()[1] for line in out.splitlines() if line.startswith("FAIL")}
         good = sum(line.startswith("ok") for line in out.splitlines())
         expect(
-            "verify after reboot: only the expected two fail",
+            "verify after reboot: only the expected ones fail",
             bad == EXPECTED and good >= 20,
             f"{good} ok, failed: {bad}",
         )

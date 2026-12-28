@@ -1,0 +1,162 @@
+:root {
+	color-scheme: dark light;
+	--ground: light-dark(#f7f8f8, #08090a);
+	--card: light-dark(#ffffff, #101112);
+	--line: light-dark(#e2e4e7, #23252a);
+	--ink: light-dark(#1b1c1f, #f0f1f2);
+	--quiet: light-dark(#62666d, #8a8f98);
+	--action: #5e6ad2;
+	--warn: light-dark(#8a5400, #f2b84b);
+	--bad: light-dark(#b3261e, #ff7a7a);
+	--good: light-dark(#17703a, #5fcf87);
+}
+* {
+	box-sizing: border-box;
+}
+body {
+	max-width: 720px;
+	margin: 0 auto;
+	padding: 16px 16px 120px;
+	background: var(--ground);
+	color: var(--ink);
+	font:
+		400 15px/1.5 system-ui,
+		sans-serif;
+}
+header {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 4px 0 16px;
+}
+h1,
+h2 {
+	margin: 0;
+	font-size: 17px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+#host,
+.quiet {
+	color: var(--quiet);
+	font-size: 13px;
+}
+section {
+	margin-bottom: 16px;
+	padding: 16px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--card);
+}
+section > * + * {
+	margin: 12px 0 0;
+}
+ol {
+	padding: 12px 0;
+	border-block: 1px solid var(--line);
+	list-style: none;
+	counter-reset: line;
+	font:
+		13px/1.55 ui-monospace,
+		"Roboto Mono",
+		monospace;
+}
+li {
+	display: grid;
+	grid-template-columns: 2.5ch 1fr;
+	gap: 12px;
+	counter-increment: line;
+}
+li::before {
+	content: counter(line);
+	color: var(--quiet);
+	text-align: right;
+}
+code,
+pre {
+	margin: 0;
+	font: inherit;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+pre {
+	margin-top: 8px;
+	font:
+		13px/1.55 ui-monospace,
+		"Roboto Mono",
+		monospace;
+}
+.warn {
+	color: var(--warn);
+}
+.bad {
+	color: var(--bad);
+}
+.good {
+	color: var(--good);
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 48px;
+}
+button,
+input {
+	min-height: 48px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: transparent;
+	color: inherit;
+	font:
+		500 15px/1 system-ui,
+		sans-serif;
+}
+button {
+	padding: 0 16px;
+}
+button.main {
+	flex: 1;
+	border-color: transparent;
+	background: var(--action);
+	color: #fff;
+}
+button:disabled {
+	opacity: 0.5;
+}
+:focus-visible {
+	outline: 2px solid var(--action);
+	outline-offset: 2px;
+}
+input {
+	width: 100%;
+	padding: 0 12px;
+	font:
+		500 18px/1 ui-monospace,
+		"Roboto Mono",
+		monospace;
+	letter-spacing: 0.15em;
+	text-transform: uppercase;
+}
+label {
+	display: block;
+	font-size: 13px;
+}
+label input {
+	margin-top: 4px;
+}
+summary {
+	min-height: 32px;
+	overflow-wrap: anywhere;
+}
+/* Over the page, not in it: a message must not push a button under a finger. */
+#note {
+	position: fixed;
+	inset: auto 16px 16px;
+	max-width: 688px;
+	margin: 0 auto;
+	padding: 12px 16px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--card);
+}

@@ -5,25 +5,36 @@
   status | logs APP [LINES] | restart APP | deploy APP IMAGE@sha256:… | rollback APP
   propose TITLE  (script on stdin; nothing runs) | result ID
 `host-gate approve` is all the `approver` key (the owner's phone) can run:
-  (nothing)  read each waiting script and run it by typing its code | stop | start  (shut / open the agent's side)
+  (nothing)  read each waiting script and run it by typing its code | stop | start  (shut / open the agent's side
+  and the page) | passkey  (a one-time code to set the phone's fingerprint key on the page)
+`host-gate web` answers the approval page (`host-approve`), one JSON question on stdin. The page's process has no rights:
+  a script runs only with a signature that the phone's chip makes after a fingerprint, checked here.
 
 A script runs once, as root, from the bytes that were shown. It is plain ASCII and short, because the reader is a
 person with a phone: no control characters or look-alike letters can hide a line.
 """
+import base64
+import contextlib
 import fcntl
 import hashlib
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
+import tempfile
 import time
 
 STATE = "/var/lib/host-gate"
 JOBS = f"{STATE}/jobs"
 STOP = f"{STATE}/stopped"
+KEY, CODE, ASKS = f"{STATE}/passkey.json", f"{STATE}/passkey-code.json", f"{STATE}/asks.json"
 QUADLETS = "/etc/containers/systemd"
-MAX_BYTES, MAX_LINE, MAX_WAITING, LIFE = 8192, 200, 5, 30 * 60
+CODE_LIFE, ASK_LIFE, MAX_TRIES, MAX_ASKS = 10 * 60, 3 * 60, 5, 20
+# A P-256 public key as browsers export it (SPKI): this head, then x and y.
+P256 = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d03010703420004")
+MAX_BYTES, MAX_LINE, MAX_WAITING, LIFE, KEEP = 8192, 200, 5, 30 * 60, 7 * 86400
 DIGEST = re.compile(r"[a-z0-9][a-z0-9./_-]*(?::[0-9]+/[a-z0-9./_-]+)?@sha256:[0-9a-f]{64}")
 
 
@@ -52,11 +63,28 @@ def config() -> dict:
 
 
 def write(path: str, text: str, mode: int = 0o600) -> None:
-    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    draft = f"{path}.{os.getpid()}.new"
+    fd = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     with os.fdopen(fd, "w", encoding="utf-8") as file:
         file.write(text)
         os.fchmod(file.fileno(), mode)
-    os.replace(path + ".new", path)
+    os.replace(draft, path)
+
+
+def read(path: str, empty: dict) -> dict:
+    try:
+        with open(path, encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return empty
+
+
+@contextlib.contextmanager
+def locked():
+    """Around every change of a job's state: SSH and the page can approve the same script at the same moment."""
+    with open(f"{STATE}/jobs.lock", "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
 
 
 # -- apps --
@@ -186,17 +214,17 @@ def job(name: str) -> dict:
         return json.load(file)
 
 
+def everything() -> list[dict]:
+    return sorted((job(name[:-5]) for name in os.listdir(JOBS) if name.endswith(".json")), key=lambda one: one["at"])
+
+
+def open_still(one: dict) -> bool:
+    return one["state"] == "waiting" and time.time() - one["at"] <= LIFE
+
+
 def waiting() -> list[dict]:
-    """Oldest first. Scripts nobody approved in time are dropped here, so they can never run later."""
-    found = []
-    for name in sorted(os.listdir(JOBS)):
-        if name.endswith(".json"):
-            one = job(name[:-5])
-            if one["state"] == "waiting" and time.time() - one["at"] > LIFE:
-                settle(one, "expired")
-            if one["state"] == "waiting":
-                found.append(one)
-    return sorted(found, key=lambda one: one["at"])
+    """Oldest first."""
+    return [one for one in everything() if open_still(one)]
 
 
 def settle(one: dict, state: str) -> None:
@@ -206,8 +234,8 @@ def settle(one: dict, state: str) -> None:
 
 def propose(args: list[str]) -> None:
     title = " ".join(args)
-    if not re.fullmatch(r"[ -~]{3,100}", title):
-        die("propose TITLE <script; the title is 3 to 100 plain ASCII characters")
+    if not re.fullmatch(r"[ -_a-~]{3,100}", title):
+        die("propose TITLE <script; the title is 3 to 100 plain ASCII characters, no backtick")
     data = sys.stdin.buffer.read(MAX_BYTES + 1)
     if not data.strip():
         die("no script on stdin")
@@ -217,14 +245,17 @@ def propose(args: list[str]) -> None:
         die(f"byte {bad.start()} is not plain ASCII; only printable characters, tab and newline")
     if any(len(line) > MAX_LINE for line in data.split(b"\n")):
         die(f"a line is over {MAX_LINE} characters")
-    if len(waiting()) >= MAX_WAITING:
-        die("too many scripts are waiting already")
-    now = int(time.time())
-    # The time is part of the hash, so the same script proposed again is a new job with its own approval.
-    code = hashlib.sha256(f"{now}\n{title}\n".encode() + data).hexdigest()
-    one = {"id": code[:12], "title": title, "at": now, "state": "waiting", "script": data.decode("ascii")}
-    settle(one, "waiting")
-    notify(f"📝 approve? `{title}` (code {code[:6]}, {len(data)} bytes, 30 minutes)")
+    with locked():
+        if len(waiting()) >= MAX_WAITING:
+            die("too many scripts are waiting already")
+        # Made here and never used twice: an id the PC could work out beforehand would let it swap a script after it was read.
+        code = secrets.token_hex(6)
+        if os.path.exists(f"{JOBS}/{code}.json"):
+            die("try again")
+        one = {"id": code, "title": title, "at": int(time.time()), "state": "waiting", "script": data.decode("ascii")}
+        settle(one, "waiting")
+    page = config().get("page")
+    notify(f"📝 approve? `{title}` (code {code[:6]}, {len(data)} bytes, 30 minutes)" + (f" https://{page['host']}/" if page else ""))
     print(f"{one['id']} waits for the owner's phone; then: result {one['id']}")
 
 
@@ -232,33 +263,54 @@ def result(args: list[str]) -> None:
     name = args[0] if args else ""
     if not re.fullmatch(r"[0-9a-f]{12}", name) or not os.path.exists(f"{JOBS}/{name}.json"):
         die("result ID")
-    waiting()
     one = job(name)
     print(f"{name} {one['state']}")
-    if os.path.exists(f"{JOBS}/{name}.out"):
-        with open(f"{JOBS}/{name}.out", encoding="utf-8", errors="replace") as file:
-            print(plain(file.read()[-200_000:]), end="")
+    print(output(name, 200_000), end="")
 
 
-def execute(one: dict) -> None:
-    name = one["id"]
+def begin(name: str) -> bool:
+    """Run a waiting script once. False: it was already used, refused or too old."""
     script = f"{JOBS}/{name}.sh"
-    settle(one, "running")
-    write(script, one["script"], 0o400)
-    # A unit of its own: it goes on when the phone loses its connection.
-    code = subprocess.run(
-        ["systemd-run", "-q", "--wait", "--collect", f"--unit=gate-{name}", "-p", "RuntimeMaxSec=3600",
-         "-p", f"StandardOutput=file:{JOBS}/{name}.out", "-p", "StandardError=inherit",
-         "sh", "-c", 'bash "$1"; code=$?; echo "$code" >"$2"; exit "$code"', "sh", script, f"{JOBS}/{name}.code"], check=False,
-    ).returncode
-    settle(one, "done" if code == 0 else f"failed ({code})")
+    with locked():
+        one = job(name)
+        if not open_still(one):
+            return False
+        settle(one, "running")
+        write(script, one["script"], 0o400)
+        # A unit of its own: it goes on when the phone loses its connection.
+        started = run(
+            "systemd-run", "-q", "--collect", f"--unit=gate-{name}", "-p", "RuntimeMaxSec=3600",
+            "-p", f"StandardOutput=file:{JOBS}/{name}.out", "-p", "StandardError=inherit",
+            "sh", "-c", 'bash "$1"; code=$?; echo "$code" >"$2"; exit "$code"', "sh", script, f"{JOBS}/{name}.code",
+        )
+        if started.returncode:
+            settle(one, "failed (did not start)")
+    notify(f"✅ approved: `{one['title']}`" + (" but it did not start" if started.returncode else ""))
+    return True
+
+
+def refuse(name: str) -> bool:
+    with locked():
+        one = job(name)
+        if not open_still(one):
+            return False
+        settle(one, "refused")
+    return True
 
 
 def late() -> None:
-    """A job whose watcher went away (lost phone, reboot) still gets its verdict."""
-    for name in os.listdir(JOBS):
-        if name.endswith(".json") and (one := job(name[:-5]))["state"] == "running":
-            if run("systemctl", "is-active", f"gate-{one['id']}").stdout.strip() in ("active", "activating"):
+    """Give every finished script its verdict, and drop those nobody approved in time, so they can never run later."""
+    with locked():
+        for one in everything():
+            if one["state"] == "waiting" and not open_still(one):
+                settle(one, "expired")
+            if one["state"] not in ("waiting", "running") and time.time() - one["at"] > KEEP:
+                for part in ("json", "sh", "out", "code"):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.remove(f"{JOBS}/{one['id']}.{part}")
+            if one["state"] != "running":
+                continue
+            if run("systemctl", "is-active", f"gate-{one['id']}").stdout.strip() in ("active", "activating", "deactivating"):
                 continue
             try:
                 with open(f"{JOBS}/{one['id']}.code", encoding="utf-8") as file:
@@ -266,6 +318,20 @@ def late() -> None:
             except OSError:
                 code = "cut off"
             settle(one, "done" if code == "0" else f"failed ({code})")
+            if code != "0":
+                notify(f"⚠️ approved script {one['state']}: `{one['title']}`")
+
+
+def output(name: str, size: int) -> str:
+    try:
+        with open(f"{JOBS}/{name}.out", encoding="utf-8", errors="replace") as file:
+            return plain(file.read()[-size:])
+    except FileNotFoundError:
+        return ""
+
+
+def risk(script: str) -> str:
+    return "It pipes a download onward: what runs is not all on this screen." if re.search(r"(curl|wget)[^\n]*\|", script) else ""
 
 
 def approve() -> None:
@@ -279,30 +345,176 @@ def approve() -> None:
         print(f"\n===== {number} of {len(jobs)}: {one['title']}\n===== {(int(time.time()) - one['at']) // 60} min ago, {len(lines)} lines, runs as root\n")
         for at, line in enumerate(lines, 1):
             print(f"{at:3} {line}")
-        if re.search(r"(curl|wget)[^\n]*\|", one["script"]):
-            print("\n!! It pipes a download onward: what runs is not all on this screen.")
+        if warning := risk(one["script"]):
+            print(f"\n!! {warning}")
         print(f"\nType {code} to run it, n to refuse, Enter to leave it.")
         try:
             answer = input("> ").strip().lower()
         except EOFError:
             return
         if answer == "n":
-            settle(one, "refused")
-            print("refused")
+            print("refused" if refuse(one["id"]) else "too late")
         elif answer == code:
-            if one["id"] not in [w["id"] for w in waiting()]:
-                print("too late: it expired")
+            if not begin(one["id"]):
+                print("too late: it expired or was already used")
                 continue
-            notify(f"✅ approved: `{one['title']}`")
             print("running...", flush=True)
-            execute(one)
-            with open(f"{JOBS}/{one['id']}.out", encoding="utf-8", errors="replace") as file:
-                print(plain(file.read()[-1500:]))
-            print(f"===== {one['state']}")
-            if one["state"] != "done":
-                notify(f"⚠️ approved script {one['state']}: `{one['title']}`")
+            while (now := job(one["id"]))["state"] == "running":
+                time.sleep(0.5)
+                late()
+            print(output(one["id"], 1500))
+            print(f"===== {now['state']}")
         else:
             print("left waiting")
+
+
+# -- the page --
+def unb64(text: object) -> bytes:
+    if not isinstance(text, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,8192}", text):
+        die("bad request")
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def page_host() -> str:
+    page = config().get("page")
+    if not page:
+        die("this host has no approval page")
+    return page["host"]
+
+
+def new_code() -> None:
+    host = page_host()
+    code = "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(8))
+    with locked():
+        write(CODE, json.dumps({"code": code, "until": time.time() + CODE_LIFE, "tries": 0}))
+    print(f"On the phone, within 10 minutes: open https://{host}/ and enter {code}")
+
+
+def spend_try(code: object) -> None:
+    """The code must be right, and a wrong one counts. Call inside locked()."""
+    one = read(CODE, {})
+    if not one or time.time() > one["until"] or one["tries"] >= MAX_TRIES:
+        die("no code is open: make a new one")
+    if not isinstance(code, str) or not secrets.compare_digest(code.strip().upper().encode(), one["code"].encode()):
+        write(CODE, json.dumps({**one, "tries": one["tries"] + 1}))
+        die("wrong code")
+
+
+def web_list(_: dict) -> dict:
+    jobs = everything()
+    past = [one for one in jobs if one["state"] not in ("waiting", "expired") and time.time() - one["at"] < 86400][-5:]
+    return {
+        "host": os.uname().nodename,
+        "key": os.path.exists(KEY),
+        "stopped": os.path.exists(STOP),
+        "jobs": [{**{k: one[k] for k in ("id", "title", "at", "script")}, "until": one["at"] + LIFE, "warning": risk(one["script"])} for one in jobs if open_still(one)],
+        "past": [{**{k: one[k] for k in ("id", "title", "at", "state")}, "output": output(one["id"], 3000)} for one in reversed(past)],
+    }
+
+
+def web_ask(ask: dict) -> dict:
+    """A question only the phone's chip can answer, good once, for one purpose: `key` or one script."""
+    purpose = ask.get("id")
+    with locked():
+        if purpose == "key":
+            spend_try(ask.get("code"))
+        elif not os.path.exists(KEY):
+            die("set the fingerprint key first")
+        elif purpose not in [one["id"] for one in waiting()]:
+            die("this script no longer waits")
+        now = time.time()
+        asks = {k: v for k, v in read(ASKS, {}).items() if v["until"] > now}
+        if len(asks) >= MAX_ASKS:
+            die("too many open questions: wait a few minutes")
+        challenge = secrets.token_urlsafe(32)
+        write(ASKS, json.dumps({**asks, challenge: {"for": purpose, "until": now + ASK_LIFE}}))
+    return {"challenge": challenge, "credential": read(KEY, {}).get("id")}
+
+
+def answered(ask: dict, kind: str, purpose: str) -> tuple[bytes, bytes]:
+    """Call inside locked(). The browser's statement and the chip's data, when both are about this question and a finger was on the sensor."""
+    host = page_host()
+    client, data = unb64(ask.get("client")), unb64(ask.get("auth"))
+    said = json.loads(client)
+    asks = read(ASKS, {})
+    question = asks.pop(str(said.get("challenge")), None)
+    write(ASKS, json.dumps(asks))
+    if not question or question["for"] != purpose or time.time() > question["until"]:
+        die("this question is used or too old: try again")
+    if said.get("type") != kind or said.get("origin") != f"https://{host}" or said.get("crossOrigin"):
+        die("not signed on this page")
+    if len(data) < 37 or data[:32] != hashlib.sha256(host.encode()).digest():
+        die("not signed for this page")
+    # Bits: 1 present, 4 fingerprint (or screen lock) checked, 8 the key may be copied to other devices.
+    if data[32] & 5 != 5:
+        die("no fingerprint")
+    if data[32] & 8:
+        die("this browser made a key that syncs to other devices, which is refused; open this page in Chrome")
+    return client, data
+
+
+def web_key(ask: dict) -> dict:
+    with locked():
+        spend_try(ask.get("code"))
+        _, data = answered(ask, "webauthn.create", "key")
+        public = unb64(ask.get("public"))
+        size = int.from_bytes(data[53:55], "big")
+        name, rest = data[55 : 55 + size], data[55 + size :]
+        # The chip's own data must hold the same key, so the page cannot hand over another one.
+        if len(public) != 91 or not public.startswith(P256) or not name or len(name) != size or public[27:59] not in rest or public[59:] not in rest:
+            die("not a key this host can check")
+        write(KEY, json.dumps({"id": base64.urlsafe_b64encode(name).rstrip(b"=").decode(), "public": public.hex(), "at": int(time.time())}))
+        os.remove(CODE)
+    notify("🔑 a new fingerprint key approves scripts now. Not you? ssh approver@ stop")
+    return {"ok": True}
+
+
+def web_approve(ask: dict) -> dict:
+    name = web_id(ask)
+    with locked():
+        client, data = answered(ask, "webauthn.get", name)
+    key = read(KEY, {})
+    if not key:
+        die("set the fingerprint key first")
+    with tempfile.TemporaryDirectory(dir=STATE) as box:
+        for part, content in {"key": bytes.fromhex(key["public"]), "signature": unb64(ask.get("signature")), "data": data + hashlib.sha256(client).digest()}.items():
+            with open(f"{box}/{part}", "wb") as file:
+                file.write(content)
+        good = run("openssl", "dgst", "-sha256", "-keyform", "DER", "-verify", f"{box}/key", "-signature", f"{box}/signature", f"{box}/data")
+    if good.returncode or good.stdout.strip() != "Verified OK":
+        notify("🚨 the approval page got a wrong signature")
+        die("wrong signature")
+    if not begin(name):
+        die("too late: it expired or was already used")
+    return {"ok": True}
+
+
+def web_refuse(ask: dict) -> dict:
+    if not refuse(web_id(ask)):
+        die("this script no longer waits")
+    return {"ok": True}
+
+
+def web_id(ask: dict) -> str:
+    name = ask.get("id")
+    if not isinstance(name, str) or not re.fullmatch(r"[0-9a-f]{12}", name) or not os.path.exists(f"{JOBS}/{name}.json"):
+        die("no such script")
+    return name
+
+
+def web() -> None:
+    try:
+        ask = json.loads(sys.stdin.buffer.readline(65536))
+        does = {"list": web_list, "ask": web_ask, "key": web_key, "approve": web_approve, "refuse": web_refuse}[ask["do"]]
+        if does is not web_list and os.path.exists(STOP):
+            die("stopped by the owner; open it again with: ssh approver@ start")
+        answer = does(ask)
+    except SystemExit as why:
+        answer = {"error": str(why).removeprefix("host-gate: ")}
+    except (ValueError, KeyError, TypeError, AttributeError) as why:
+        print(repr(why), file=sys.stderr)
+        answer = {"error": "bad request"}
+    print(json.dumps(answer))
 
 
 def main() -> None:
@@ -310,6 +522,8 @@ def main() -> None:
     side = sys.argv[1] if len(sys.argv) == 2 else ""
     words = os.environ.get("SSH_ORIGINAL_COMMAND", "").split()
     os.makedirs(JOBS, mode=0o700, exist_ok=True)
+    if side == "agent" and os.path.exists(STOP):
+        die("stopped by the owner")
     late()
     if side == "approve":
         if words == ["stop"]:
@@ -321,15 +535,18 @@ def main() -> None:
                 os.remove(STOP)
             notify("▶️ the agent's side is open")
             print("open")
+        elif words == ["passkey"]:
+            new_code()
         elif words:
-            die("only: stop, start, or nothing to read what waits")
+            die("only: stop, start, passkey, or nothing to read what waits")
         else:
             approve()
         return
+    if side == "web":
+        web()
+        return
     if side != "agent":
-        die("agent or approve")
-    if os.path.exists(STOP):
-        die("stopped by the owner")
+        die("agent, approve or web")
     verbs = {"status": status, "logs": logs, "restart": restart_app, "deploy": deploy, "rollback": rollback, "propose": propose, "result": result}
     if not words or words[0] not in verbs:
         die("one of: " + ", ".join(verbs))

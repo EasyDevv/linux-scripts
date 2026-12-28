@@ -10,6 +10,7 @@
   host-standard PROFILE run 'COMMAND'       run one command as root, no prompt
   host-standard PROFILE gate WORDS…         what agents may do without asking: status, logs, deploy, propose … (`gate help`)
   host-standard PROFILE maintain            ask the owner's phone to open 30 minutes of root for this PC (for `apply`)
+  host-standard PROFILE passkey             a one-time code to set the phone's fingerprint key on the approval page
   host-standard PROFILE prove               record the three proofs: tailnet SSH, sudo, console login
   host-standard PROFILE lock                close public SSH; refuses without the three proofs
   host-standard PROFILE reboot              reboot and wait for the new boot
@@ -34,6 +35,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CONFIG = Path.home() / ".config/host-standard"
+WAITING = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "host-standard/waiting"
 EDGE_TOOL = HERE.parent / "init-server/ovh-ssh-source.py"
 # Only the user's own ssh config: inside a sandbox (an agent's shell) the system files look foreign-owned and ssh refuses them.
 OPTS = ["-F", str(Path.home() / ".ssh/config"), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3"]
@@ -140,11 +142,13 @@ class Host:
         files = {"host.conf": conf, "keys/admin": keys, "secrets/passphrase.hash": hashed.strip()}
         if spec.get("probe_key"):
             files["keys/probe"] = "restrict " + Path(spec["probe_key"]).expanduser().read_text()
-        if spec.get("agent_key") and spec.get("approver_keys"):
+        if spec.get("agent_key") and (spec.get("approver_keys") or spec.get("page")):
             files["keys/agent"] = "restrict " + self.agent_key("pub").read_text()
             # A phone shows its public key as text, so the profile holds the text itself. `pty`: the phone reads and types.
-            files["keys/approver"] = "".join(f"restrict,pty {key.strip()}\n" for key in spec["approver_keys"])
-            files["gate.json"] = json.dumps({"apps": spec["apps"], "images": spec.get("images", {})})
+            files["keys/approver"] = "".join(f"restrict,pty {key.strip()}\n" for key in spec.get("approver_keys", []))
+            if not isinstance(spec.get("page", {}).get("phone", []), list):
+                die("page.phone is a list of addresses")
+            files["gate.json"] = json.dumps({"apps": spec["apps"], "images": spec.get("images", {}), **({"page": spec["page"]} if spec.get("page") else {})})
         for kind, name in {"webhook": "webhook", "tunnel": "tunnel.token"}.items():
             if self.secret(kind).exists():
                 files[f"secrets/{name}"] = self.secret(kind).read_text().strip()
@@ -271,10 +275,26 @@ class Host:
     def gate(self) -> None:
         """The agent's own key; the VM decides what it may do."""
         words = sys.argv[3:]
+        if words[:1] == ["propose"]:
+            self.propose(" ".join(words[1:]), sys.stdin.buffer.read())
         login = ["-l", "agent", "-i", str(self.agent_key()), "-o", "IdentitiesOnly=yes"]
         command = self.target(self.state.get("locked", False))
-        script = None if words[:1] == ["propose"] else subprocess.DEVNULL
-        sys.exit(subprocess.run([command[0], *login, *command[1:], " ".join(words)], stdin=script, check=False).returncode)
+        sys.exit(subprocess.run([command[0], *login, *command[1:], " ".join(words)], stdin=subprocess.DEVNULL, check=False).returncode)
+
+    def propose(self, title: str, script: bytes) -> None:
+        login = ["-l", "agent", "-i", str(self.agent_key()), "-o", "IdentitiesOnly=yes"]
+        command = self.target(self.state.get("locked", False))
+        done = subprocess.run([command[0], *login, *command[1:], f"propose {title}"], input=script, stdout=subprocess.PIPE, check=False)
+        text = done.stdout.decode(errors="replace")
+        print(text, end="", flush=True)
+        # A note for the dashboard on this PC (apps/server/src/approvals.rs), which shows it and drops it once answered.
+        if done.returncode == 0 and self.spec.get("page") and (found := re.match(r"[0-9a-f]{12}(?= waits )", text)):
+            WAITING.mkdir(parents=True, exist_ok=True)
+            note = {"id": found[0], "title": title, "host": self.name, "url": f"https://{self.spec['page']['host']}/", "until": int(time.time()) + 1800}
+            draft = WAITING / f"{found[0]}.new"
+            draft.write_text(json.dumps(note))
+            draft.replace(WAITING / f"{found[0]}.json")
+        sys.exit(done.returncode)
 
     def maintain(self) -> None:
         user, key = self.spec["admin_user"], " ".join(self.agent_key("pub").read_text().split()[:2])
@@ -293,9 +313,11 @@ mv $rule.new $rule
 systemd-run -q --on-active=30min sh -c "rm -f $rule; sed -i /^expiry-time=/d $keys"
 echo "open until $until"
 """
-        login = ["-l", "agent", "-i", str(self.agent_key()), "-o", "IdentitiesOnly=yes"]
-        command = self.target(self.state.get("locked", False))
-        sys.exit(subprocess.run([command[0], *login, *command[1:], "propose OPEN ROOT to the PC for 30 minutes"], input=script.encode(), check=False).returncode)
+        self.propose("OPEN ROOT to the PC for 30 minutes", script.encode())
+
+    def passkey(self) -> None:
+        """Works while this PC still has root; afterwards the owner asks for the code from the phone: ssh approver@HOST passkey."""
+        print(self.root("SSH_ORIGINAL_COMMAND=passkey /usr/local/sbin/host-gate approve"), end="")
 
     def prove(self) -> None:
         machine = self.ssh("cat /etc/machine-id", tailnet=False if not self.state.get("locked") else None).strip()
@@ -379,7 +401,7 @@ echo "open until $until"
 
 
 COMMANDS = {"passphrase": Host.make_passphrase, "reinstall": Host.reinstall, "apply": Host.apply, "join": Host.join,
-            "console": Host.console, "run": Host.run, "gate": Host.gate, "maintain": Host.maintain, "prove": Host.prove, "lock": Host.lock, "finish": Host.finish, "reboot": Host.reboot, "verify": Host.verify, "smoke": Host.smoke}
+            "console": Host.console, "run": Host.run, "gate": Host.gate, "maintain": Host.maintain, "passkey": Host.passkey, "prove": Host.prove, "lock": Host.lock, "finish": Host.finish, "reboot": Host.reboot, "verify": Host.verify, "smoke": Host.smoke}
 
 if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[2] not in COMMANDS:
